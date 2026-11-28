@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 # Pages with fewer extractable characters than this are probably scanned images.
 _MIN_TEXT_CHARS = 20
 _WS = re.compile(r"\s+")
+# Zero-width characters some filers' PDFs contain (e.g. "Moderator:\u200b").
+_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
 # A TOC line: heading text followed by dot leaders and/or a trailing page number.
 _TOC_LINE = re.compile(r"^.{3,}?(?:\.{3,}|\s{2,}|\t)\s*\d{1,4}\s*$")
 
@@ -82,7 +84,7 @@ def extract_pages(path: str | Path) -> ParsedPdf:
     empty: list[int] = []
     with pymupdf.open(path) as doc:
         for i, page in enumerate(doc, start=1):
-            text = page.get_text("text", sort=True)
+            text = _ZERO_WIDTH.sub("", page.get_text("text", sort=True))
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
             if len(text.strip()) < _MIN_TEXT_CHARS:
                 empty.append(i)

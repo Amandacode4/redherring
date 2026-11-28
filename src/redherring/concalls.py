@@ -1,0 +1,172 @@
+"""Services behind the concall tools: promises, promise checks, tone drift, say vs do."""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections import Counter
+
+from redherring import lookup
+from redherring.analysis import promises as P
+from redherring.analysis.say_vs_do import (
+    ShareholdingPoint,
+    announcement_actions,
+    find_contradictions,
+    stake_actions,
+)
+from redherring.analysis.tone import tone_by_quarter, trend_summary
+from redherring.models import (
+    Company,
+    PromiseLedger,
+    PromiseScorecard,
+    PromiseStatus,
+    ResponseStatus,
+    SayVsDo,
+    ToneDrift,
+)
+from redherring.parsing.transcript import Transcript
+from redherring.sources import exchange
+from redherring.sources.cache import Cache
+from redherring.sources.http import SourceUnavailable
+from redherring.sources.transcripts import load_transcripts
+
+METHOD_NOTE = (
+    "Promises are extracted by pattern (forward-looking management sentence + metric + "
+    "quantified target), not by a model. Read the quotes; some will be loose."
+)
+
+
+def _resolve(query: str, cache: Cache) -> tuple[Company | None, list[str]]:
+    found = lookup.find_company(query, cache=cache)
+    return found.company, [n for n in found.notes if "unavailable" in n or "failed" in n]
+
+
+def _transcripts(
+    query: str, quarters: int, cache: Cache
+) -> tuple[Company | None, list[Transcript], list[str]]:
+    company, notes = _resolve(query, cache)
+    if company is None:
+        return None, [], notes or [f"No company matches {query!r}."]
+    ts, tnotes = load_transcripts(company, quarters, cache)
+    return company, ts, notes + tnotes
+
+
+def _status(ts: list[Transcript], notes: list[str]) -> ResponseStatus:
+    if not ts:
+        return ResponseStatus.NOT_FOUND
+    return (
+        ResponseStatus.PARTIAL
+        if any("not" in n or "only" in n for n in notes)
+        else (ResponseStatus.OK)
+    )
+
+
+def extract_promises(query: str, quarters: int = 8, cache: Cache | None = None) -> PromiseLedger:
+    cache = cache or Cache()
+    company, ts, notes = _transcripts(query, quarters, cache)
+    if company is None:
+        return PromiseLedger(status=ResponseStatus.NOT_FOUND, notes=notes)
+    ledger = P.extract_promises(company.name, ts)
+    return PromiseLedger(
+        status=_status(ts, notes),
+        company=company,
+        quarters=[t.quarter or "?" for t in ts],
+        promises=ledger,
+        notes=notes + [METHOD_NOTE],
+    )
+
+
+def check_promises(
+    query: str, quarters: int = 8, cache: Cache | None = None, today: dt.date | None = None
+) -> PromiseScorecard:
+    cache = cache or Cache()
+    today = today or dt.date.today()
+    company, ts, notes = _transcripts(query, quarters, cache)
+    if company is None:
+        return PromiseScorecard(status=ResponseStatus.NOT_FOUND, notes=notes)
+    checks = [
+        P.check_promise(p, company.name, ts, today) for p in P.extract_promises(company.name, ts)
+    ]
+    counts = Counter(c.status for c in checks)
+    order = {
+        PromiseStatus.MISSED: 0,
+        PromiseStatus.DROPPED: 1,
+        PromiseStatus.UNVERIFIED: 2,
+        PromiseStatus.KEPT: 3,
+        PromiseStatus.PENDING: 4,
+    }
+    checks.sort(key=lambda c: order[c.status])
+    return PromiseScorecard(
+        status=_status(ts, notes),
+        company=company,
+        checks=checks,
+        counts={s: counts.get(s, 0) for s in PromiseStatus},
+        notes=notes
+        + [
+            METHOD_NOTE,
+            "Kept/missed compare numbers management later reported on "
+            "calls, in code; they are not checked against audited results.",
+        ],
+    )
+
+
+def tone_drift(query: str, quarters: int = 8, cache: Cache | None = None) -> ToneDrift:
+    cache = cache or Cache()
+    company, ts, notes = _transcripts(query, quarters, cache)
+    if company is None:
+        return ToneDrift(status=ResponseStatus.NOT_FOUND, notes=notes)
+    q = tone_by_quarter(company.name, ts)
+    return ToneDrift(
+        status=_status(ts, notes),
+        company=company,
+        quarters=q,
+        trend=trend_summary(q),
+        notes=notes
+        + [
+            "Score = hedging phrases (e.g. 'challenging', 'headwinds', 'subject "
+            "to', 'delayed') per 1,000 words of management speech."
+        ],
+    )
+
+
+def say_vs_do(query: str, quarters: int = 8, cache: Cache | None = None) -> SayVsDo:
+    cache = cache or Cache()
+    company, ts, notes = _transcripts(query, quarters, cache)
+    if company is None:
+        return SayVsDo(status=ResponseStatus.NOT_FOUND, notes=notes)
+    actions = []
+    if company.nse_symbol:
+        try:
+            rows, note = exchange.fetch_shareholding(company.nse_symbol, cache)
+            if note:
+                notes.append(note)
+            pts = [ShareholdingPoint(**r) for r in rows]
+            actions += stake_actions(pts, company.nse_symbol)
+        except SourceUnavailable as e:
+            notes.append(f"Shareholding history unavailable ({e}).")
+        docs, _ = exchange.list_exchange_documents(company, cache)
+        actions += announcement_actions(docs)
+        allotments = [
+            d
+            for d in exchange.raw_announcements(company.nse_symbol, cache)
+            if "allotment" in d.title.lower()
+        ]
+    else:
+        allotments = []
+        notes.append("No NSE symbol: insider actions not available.")
+    contradictions = find_contradictions(company.name, ts, actions, allotments)
+    if not contradictions:
+        notes.append(
+            "None found: no confident management statement within 90 days of a "
+            "promoter stake fall, pledge or sale disclosure."
+        )
+    return SayVsDo(
+        status=_status(ts, notes),
+        company=company,
+        contradictions=contradictions,
+        actions_reviewed=len(actions),
+        notes=notes
+        + [
+            "Promoter stake falls come from quarterly shareholding filings; they "
+            "can be dilution, not selling. Pledges are borrowing, not sales."
+        ],
+    )

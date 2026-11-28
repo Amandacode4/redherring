@@ -98,10 +98,17 @@ def load_prospectus(
 
     doc = choose_document(documents)
     if doc is None:
-        return None, None, ["No DRHP/RHP/prospectus found on SEBI for this company. "
-                            "Pass pdf_path to scan a local copy."]  # fmt: skip
-    filing = sebi.SebiFiling(title=doc.title, date=doc.date, detail_url=doc.url or "",
-                             doc_type=doc.doc_type)  # fmt: skip
+        return (
+            None,
+            None,
+            [
+                "No DRHP/RHP/prospectus found on SEBI for this company. "
+                "Pass pdf_path to scan a local copy."
+            ],
+        )
+    filing = sebi.SebiFiling(
+        title=doc.title, date=doc.date, detail_url=doc.url or "", doc_type=doc.doc_type
+    )
     try:
         fetched = sebi.download_filing(name, filing, cache)
     except SourceUnavailable as e:
@@ -129,12 +136,14 @@ def scan_prospectus(
     try:
         data, doc, notes = load_prospectus(found.company, found.documents, pdf_path, cache)
     except FileNotFoundError as e:
-        return ProspectusScan(status=ResponseStatus.NOT_FOUND, company=found.company,
-                              notes=[str(e)])  # fmt: skip
+        return ProspectusScan(
+            status=ResponseStatus.NOT_FOUND, company=found.company, notes=[str(e)]
+        )
     notes = [n for n in notes if n]
     if data is None:
-        return ProspectusScan(status=ResponseStatus.PARTIAL, company=found.company,
-                              document=doc, notes=notes)  # fmt: skip
+        return ProspectusScan(
+            status=ResponseStatus.PARTIAL, company=found.company, document=doc, notes=notes
+        )
     results = run_checks(data)
     flags = [r.flag for r in results if r.flag]
     order = {"high": 0, "medium": 1, "low": 2}

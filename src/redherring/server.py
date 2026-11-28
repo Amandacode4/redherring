@@ -11,7 +11,7 @@ from typing import TypeVar
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from redherring import lookup, prospectus
+from redherring import concalls, lookup, prospectus
 from redherring.models import (
     FindCompanyResult,
     IpoMoneyTrail,
@@ -82,26 +82,37 @@ def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
     Args:
         company: Company name or symbol.
         quarters: How many recent quarters of concalls to read (default 8).
+
+    Each promise is a management quote with metric, target and deadline pulled out by
+    pattern, cited to the quarter's transcript.
     """
-    return _stub(PromiseLedger)
+    return concalls.extract_promises(company, quarters)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def check_promises(company: str) -> PromiseScorecard:
-    """Mark each extracted promise as kept, missed, dropped or pending, with evidence."""
-    return _stub(PromiseScorecard)
+    """Mark each extracted promise as kept, missed, dropped, pending or unverified.
+
+    Kept/missed compare the target with numbers management later reported on calls,
+    computed in code, with both quotes cited.
+    """
+    return concalls.check_promises(company)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def tone_drift(company: str) -> ToneDrift:
     """Score hedging language per quarter in concalls and show phrases illustrating the shift."""
-    return _stub(ToneDrift)
+    return concalls.tone_drift(company)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def say_vs_do(company: str) -> SayVsDo:
-    """Find bullish concall statements made near promoter selling or share pledging."""
-    return _stub(SayVsDo)
+    """Find confident concall statements made near promoter stake falls, pledges or sales.
+
+    Uses quarterly shareholding filings and exchange disclosures. A stake fall may be
+    dilution rather than selling; each finding says so where relevant.
+    """
+    return concalls.say_vs_do(company)
 
 
 @mcp.tool(annotations=READ_ONLY)

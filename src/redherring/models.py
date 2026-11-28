@@ -126,6 +126,7 @@ class PromiseStatus(StrEnum):
     MISSED = "missed"
     DROPPED = "dropped"  # never mentioned again, no outcome reported
     PENDING = "pending"  # deadline not reached yet
+    UNVERIFIED = "unverified"  # deadline passed, still discussed, no comparable number found
 
 
 class Promise(BaseModel):

@@ -95,9 +95,13 @@ def load_equity_list(cache: Cache | None = None) -> tuple[list[Company], str | N
             return request(client, "GET", NSE_EQUITY_LIST).content
 
     fetched = cache.fetch(
-        "_nse", "master", "EQUITY_L.csv", _download, url=NSE_EQUITY_LIST,
+        "_nse",
+        "master",
+        "EQUITY_L.csv",
+        _download,
+        url=NSE_EQUITY_LIST,
         max_age=dt.timedelta(days=1),
-    )  # fmt: skip
+    )
     return parse_equity_list(fetched.path.read_text(encoding="utf-8-sig")), fetched.note
 
 
@@ -158,8 +162,11 @@ def parse_nse_announcements(rows: list[dict]) -> list[Document]:
             ).strip(" '.")
             or desc
         )
-        docs.append(Document(doc_type=doc_type, title=title[:200], date=date,
-                             url=r.get("attchmntFile") or None))  # fmt: skip
+        docs.append(
+            Document(
+                doc_type=doc_type, title=title[:200], date=date, url=r.get("attchmntFile") or None
+            )
+        )
     return sorted(docs, key=lambda d: d.date or dt.date.min, reverse=True)
 
 
@@ -182,8 +189,14 @@ def fetch_nse_announcements(
             raise SourceUnavailable(f"NSE announcements for {symbol}: unexpected shape")
         return json.dumps(rows).encode()
 
-    fetched = cache.fetch(symbol, "nse_announcements", "announcements.json", _download,
-                          url=url, max_age=dt.timedelta(days=1))  # fmt: skip
+    fetched = cache.fetch(
+        symbol,
+        "nse_announcements",
+        "announcements.json",
+        _download,
+        url=url,
+        max_age=dt.timedelta(days=1),
+    )
     return parse_nse_announcements(json.loads(fetched.path.read_text())), fetched.note
 
 
@@ -214,3 +227,78 @@ def list_exchange_documents(
 
 
 SEBI_TYPES = {DocType.DRHP, DocType.RHP, DocType.PROSPECTUS}
+
+
+# --- shareholding pattern -------------------------------------------------------------
+
+NSE_SHAREHOLDING = (
+    "https://www.nseindia.com/api/corporate-share-holdings-master?index=equities&symbol={}"
+)
+
+
+def parse_shareholding(rows: list[dict]) -> list[dict]:
+    """[{'date': date, 'promoter_pct': float, 'url': xbrl}] from NSE's shareholding master.
+
+    Verified 2026-11-28: each row has 'date' ("30-SEP-2026"), 'pr_and_prgrp' (promoter and
+    promoter group %), 'xbrl' (link to the filing). Revised filings repeat a date; we keep
+    the latest broadcast.
+    """
+    out: dict[dt.date, dict] = {}
+    for r in rows:
+        try:
+            d = dt.datetime.strptime(r["date"], "%d-%b-%Y").date()
+            pct = float(r["pr_and_prgrp"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        out[d] = {"date": d, "promoter_pct": pct, "url": r.get("xbrl")}
+    return [out[k] for k in sorted(out)]
+
+
+def fetch_shareholding(symbol: str, cache: Cache | None = None) -> tuple[list[dict], str | None]:
+    cache = cache or Cache()
+    url = NSE_SHAREHOLDING.format(symbol)
+
+    def _download() -> bytes:
+        with new_client(headers={"Accept": "application/json"}) as client:
+            request(client, "GET", "https://www.nseindia.com/")
+            resp = request(client, "GET", url, headers={"Referer": "https://www.nseindia.com/"})
+        try:
+            rows = resp.json()
+        except ValueError as e:
+            raise SourceUnavailable(f"NSE shareholding for {symbol} was not JSON") from e
+        if not isinstance(rows, list):
+            raise SourceUnavailable(f"NSE shareholding for {symbol}: unexpected shape")
+        return json.dumps(rows).encode()
+
+    fetched = cache.fetch(
+        symbol,
+        "nse_shareholding",
+        "shareholding.json",
+        _download,
+        url=url,
+        max_age=dt.timedelta(days=1),
+    )
+    return parse_shareholding(json.loads(fetched.path.read_text())), fetched.note
+
+
+def raw_announcements(symbol: str, cache: Cache | None = None) -> list[Document]:
+    """All announcements incl. ones the classifier skips (e.g. allotments), newest first."""
+    cache = cache or Cache()
+    hit = cache.get(symbol, "nse_announcements", "announcements.json")
+    if not hit:
+        return []
+    out = []
+    for r in json.loads(hit.path.read_text()):
+        try:
+            d = dt.datetime.strptime(r["an_dt"][:11], "%d-%b-%Y").date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        out.append(
+            Document(
+                doc_type=DocType.QUARTERLY_RESULTS,
+                title=f"{r.get('desc', '')}: {r.get('attchmntText', '')}"[:250],
+                date=d,
+                url=r.get("attchmntFile"),
+            )
+        )
+    return out

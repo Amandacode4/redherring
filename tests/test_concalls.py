@@ -1,0 +1,186 @@
+import datetime as dt
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from redherring.analysis import promises as P
+from redherring.analysis.say_vs_do import (
+    ShareholdingPoint,
+    announcement_actions,
+    find_contradictions,
+    stake_actions,
+)
+from redherring.analysis.tone import hedge_score, trend_summary
+from redherring.models import Citation, DocType, Document, PromiseStatus, QuarterTone
+from redherring.parsing.transcript import (
+    Transcript,
+    Turn,
+    fiscal_quarter,
+    parse_transcript,
+    quarter_end,
+)
+
+
+def _pdf(path: Path, pages: list[str]) -> Path:
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        y = 60
+        for line in text.splitlines():
+            page.insert_text((50, y), line, fontsize=9)
+            y += 13
+    doc.save(path)
+    return path
+
+
+@pytest.fixture
+def call_pdf(tmp_path):
+    cover = (
+        "Subject: Transcript of Earnings Conference Call held on November 12, 2026\n"
+        "for the quarter ended September 30, 2026"
+    )
+    title = (
+        "Acme Limited\nQ2 FY27 Earnings Conference Call\nNovember 12, 2026\nManagement:\n"
+        "Mr. Ravi Kumar - Managing Director\nMs. Asha Rao - Chief Financial Officer\n"
+        "Page 1 of 3"
+    )
+    body = (
+        "Moderator: Good day and welcome to the call.\n"
+        "Ravi Kumar: We expect revenue growth of 20% to 25% in FY28.\n"
+        "It has been a challenging quarter with headwinds.\n"
+        "John Analyst: Thanks. What about margins?\n"
+        "Asha Rao: EBITDA margin was 14% for the quarter.\n"
+    )
+    return _pdf(tmp_path / "call.pdf", [cover, title, body])
+
+
+def test_parse_transcript(call_pdf):
+    t = parse_transcript(call_pdf, url="u")
+    assert t.quarter == "Q2FY27" and t.call_date == dt.date(2026, 11, 12)
+    assert t.management == ["Ravi Kumar", "Asha Rao"]
+    roles = {x.speaker: x.role for x in t.turns}
+    assert roles == {
+        "Moderator": "moderator",
+        "Ravi Kumar": "management",
+        "John Analyst": "analyst",
+        "Asha Rao": "management",
+    }
+    assert "headwinds" in t.turns[1].text  # continuation line appended
+
+
+@pytest.mark.parametrize(
+    "d,q",
+    [
+        (dt.date(2026, 4, 1), "Q1FY27"),
+        (dt.date(2026, 12, 31), "Q3FY27"),
+        (dt.date(2027, 3, 31), "Q4FY27"),
+    ],
+)
+def test_fiscal_quarter(d, q):
+    assert fiscal_quarter(d) == q
+    assert quarter_end(q) >= d
+
+
+def T(quarter, *mgmt_lines, date=None):
+    return Transcript(
+        quarter=quarter,
+        call_date=date,
+        source_path="x",
+        turns=[Turn(speaker="CEO", role="management", text=s, page=3) for s in mgmt_lines],
+    )
+
+
+def test_extract_promise_fields():
+    t = T("Q4FY25", "We expect revenue growth of 18% to 20% in the coming financial year.")
+    [p] = P.extract_promises("Acme", [t])
+    assert (p.metric, p.target, p.deadline) == ("revenue growth", "18%", "FY26")
+    assert p.citation.quarter == "Q4FY25"
+
+
+def test_not_promises():
+    t = T(
+        "Q2FY25",
+        "Our market share is around 33% and we will comment on that.",
+        "There will be an impact on profitability of around INR 4.5 crores.",
+        "Revenue grew 25% this quarter.",
+    )
+    assert P.extract_promises("Acme", [t]) == []
+
+
+def test_check_kept_missed_dropped_pending():
+    promise_call = T(
+        "Q4FY25",
+        "We expect EBITDA margin of 16% for FY26.",
+        "We will reach market share of 40% by FY26.",
+        "We will open 500 stores by FY27.",
+    )
+    later = T("Q4FY26", "EBITDA margin for the year stood at 17.1%.", "We are happy with demand.")
+    ps = {p.metric: p for p in P.extract_promises("Acme", [promise_call])}
+    today = dt.date(2026, 11, 28)
+    ts = [promise_call, later]
+    assert P.check_promise(ps["ebitda margin"], "Acme", ts, today).status == PromiseStatus.KEPT
+    assert P.check_promise(ps["market share"], "Acme", ts, today).status == PromiseStatus.DROPPED
+    assert P.check_promise(ps["stores"], "Acme", ts, today).status == PromiseStatus.PENDING
+    later_bad = T("Q4FY26", "EBITDA margin for the year stood at 12%.")
+    r = P.check_promise(ps["ebitda margin"], "Acme", [promise_call, later_bad], today)
+    assert r.status == PromiseStatus.MISSED and r.actual == "12%"
+
+
+def test_growth_not_compared_with_level():
+    promise_call = T("Q1FY27", "We stay committed to EBITDA margin guidance of 11% for FY27.")
+    later = T("Q4FY27", "Our EBITDA grew by 31% this quarter.")
+    [p] = P.extract_promises("Acme", [promise_call])
+    r = P.check_promise(p, "Acme", [promise_call, later], dt.date(2027, 6, 1))
+    assert r.status != PromiseStatus.KEPT
+
+
+def test_hedge_score_and_trend():
+    t = T("Q1FY26", "It was a challenging quarter with headwinds and delays. " + "Fine. " * 50)
+    score, examples, words = hedge_score(t)
+    assert score > 0 and examples
+    c = Citation(source_doc="x", doc_type=DocType.CONCALL_TRANSCRIPT)
+    qs = [
+        QuarterTone(quarter=f"Q{i}FY26", hedging_score=s, citation=c)
+        for i, s in enumerate([1, 1, 3, 3], 1)
+    ]
+    assert trend_summary(qs).startswith("Hedging up 3.0x")
+
+
+def test_say_vs_do():
+    pts = [
+        ShareholdingPoint(date=dt.date(2026, 3, 31), promoter_pct=40.0),
+        ShareholdingPoint(date=dt.date(2026, 6, 30), promoter_pct=35.0),
+    ]
+    acts = stake_actions(pts, "ACME")
+    assert acts[0].pct_of_equity == 5.0
+    docs = [
+        Document(
+            doc_type=DocType.PLEDGE_DISCLOSURE,
+            date=dt.date(2026, 8, 1),
+            title="creation of pledge on Promoter shares",
+        )
+    ]
+    acts += announcement_actions(docs)
+    t = T("Q1FY27", "We are very confident and see record demand ahead.", date=dt.date(2026, 7, 20))
+    cs = find_contradictions("Acme", [t], acts, allotments=[])
+    assert {c.action.action for c in cs} == {"promoter_stake_decrease", "pledge"}
+    assert all("dilution" in c.explanation or "pledge" in c.explanation for c in cs)
+
+
+def test_cautious_is_not_bullish():
+    t = T("Q1FY27", "We remain cautiously optimistic about demand.", date=dt.date(2026, 7, 20))
+    acts = stake_actions(
+        [
+            ShareholdingPoint(date=dt.date(2026, 3, 31), promoter_pct=40.0),
+            ShareholdingPoint(date=dt.date(2026, 6, 30), promoter_pct=35.0),
+        ],
+        "A",
+    )
+    assert find_contradictions("Acme", [t], acts, []) == []
+
+
+def test_zero_width_chars_removed():
+    from redherring.parsing.pdf import _ZERO_WIDTH
+
+    assert _ZERO_WIDTH.sub("", "Moderator:\u200b Hello") == "Moderator: Hello"
