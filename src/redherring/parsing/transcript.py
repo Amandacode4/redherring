@@ -21,10 +21,13 @@ MONTHS = "January|February|March|April|May|June|July|August|September|October|No
 _DATE = re.compile(rf"({MONTHS})\s+(\d{{1,2}}),?\s+(\d{{4}})", re.I)
 _QTR = re.compile(r"\bQ\s*([1-4])\s*(?:&|and)?\s*[-' ]?\s*(?:FY|F\.Y\.)\s*'?\s*(\d{2,4})\b", re.I)
 _QTR_ENDED = re.compile(
-    rf"(?:quarter|three months)[^.]{{0,40}}?ended\s+(?:on\s+)?({MONTHS})\s+\d{{1,2}},?\s+(\d{{4}})",
+    rf"(?:quarter|three months)[^.]{{0,40}}?ended\s+(?:on\s+)?"
+    rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+)?({MONTHS})(?:\s+\d{{1,2}},?)?\s+(\d{{4}})",
     re.I,
 )
 _SPEAKER = re.compile(r"^([A-Z][A-Za-z.'’\- ]{1,48}?)\s*(?::\s*[−–-]?|[–-])(?:\s+(\S.*))?$")
+_GENERIC_MGMT = {"management", "company", "company representative", "management team"}
+_BULLET = re.compile(r"^[\-−–•▪·*]+\s+")
 _TITLE_WORDS = {"mr", "ms", "mrs", "dr", "shri"}
 _NOT_SPEAKERS = re.compile(
     r"(?i)^(note|subject|address|date|place|encl|page|cin|website|email|tel|phone|registered|"
@@ -104,13 +107,20 @@ def website_reference(path: str | Path) -> str | None:
     if pdf.page_count > 3:
         return None
     text = re.sub(r"-\s*\n\s*", "-", pdf.text_range(1, pdf.page_count))
-    m = re.search(r"https?://[^\s,;]+", text)
+    m = re.search(r"(?:https?://|www\.)[^\s,;]+", text)
     return m[0].rstrip(".") if m else None
 
 
 def _boilerplate(pdf: ParsedPdf) -> set[str]:
-    """Lines repeated on many pages (running headers/footers)."""
-    counts = Counter(ln for p in pdf.pages for ln in set(p.lines))
+    """Running headers/footers: lines in the top or bottom 3 lines of many pages.
+
+    Speaker labels ("Moderator:") also repeat on most pages, so lines ending in a colon are
+    never treated as boilerplate.
+    """
+    counts: Counter[str] = Counter()
+    for p in pdf.pages:
+        edge = p.lines[:3] + p.lines[-3:]
+        counts.update(ln for ln in set(edge) if not ln.rstrip("−").rstrip().endswith(":"))
     return {ln for ln, c in counts.items() if c >= max(3, pdf.page_count // 2)}
 
 
@@ -157,7 +167,7 @@ def parse_transcript(
 
     # Management names from the title page block ("Management: Mr. X – CEO ...").
     management: list[str] = []
-    blk = re.search(r"(?is)management\s*:?\s*(.{0,1500}?)(?:moderator\s*:|page \d+ of)", head)
+    blk = re.search(r"(?is)management\s*:?\s*(.{0,1500}?)(?:moderator\b|page \d+ of)", head)
     if blk:
         rx = r"(?i)\b(?:Mr|Ms|Mrs|Dr|Shri)\.?\s+([A-Z][A-Za-z.'\- ]{2,40}?)\s*[–—,\-]"
         for m in re.finditer(rx, blk[1]):
@@ -171,6 +181,10 @@ def parse_transcript(
             if ln in skip or re.fullmatch(r"(?i)page \d+ of \d+|\d+", ln):
                 continue
             ln = ln.rstrip("−").rstrip()  # some PDFs end every line with U+2212
+            # Some filers prefix every line with a bullet ("-  Moderator:", "−  text").
+            ln = _BULLET.sub("", ln)
+            if not ln:
+                continue
             m = _SPEAKER.match(ln)
             if m and m[2] is None and not ln.rstrip().endswith((":", ":−")) and ":" not in ln:
                 m = None  # "Name -" alone is not a speaker label; "Name:" alone is
@@ -193,8 +207,10 @@ def parse_transcript(
         words[t.speaker] += len(t.text.split())
     for t in turns:
         low = t.speaker.lower()
-        if low == "moderator":
+        if low == "moderator" or low.startswith("moderator "):
             t.role = "moderator"
+        elif low in _GENERIC_MGMT:
+            t.role = "management"  # transcripts that label answers just "Management:"
         elif any(low == k or low in k or k in low or _same_person(low, k) for k in mgmt_keys):
             t.role = "management"
         else:

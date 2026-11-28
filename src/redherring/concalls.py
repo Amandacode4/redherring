@@ -41,7 +41,7 @@ def _resolve(query: str, cache: Cache) -> tuple[Company | None, list[str]]:
 
 
 def _transcripts(
-    query: str, quarters: int, cache: Cache
+    query: str, quarters: int | None, cache: Cache
 ) -> tuple[Company | None, list[Transcript], list[str]]:
     company, notes = _resolve(query, cache)
     if company is None:
@@ -76,7 +76,10 @@ def extract_promises(query: str, quarters: int = 8, cache: Cache | None = None) 
 
 
 def check_promises(
-    query: str, quarters: int = 8, cache: Cache | None = None, today: dt.date | None = None
+    query: str,
+    quarters: int | None = None,
+    cache: Cache | None = None,
+    today: dt.date | None = None,
 ) -> PromiseScorecard:
     cache = cache or Cache()
     today = today or dt.date.today()
@@ -109,12 +112,16 @@ def check_promises(
     )
 
 
-def tone_drift(query: str, quarters: int = 8, cache: Cache | None = None) -> ToneDrift:
+def tone_drift(query: str, quarters: int | None = None, cache: Cache | None = None) -> ToneDrift:
     cache = cache or Cache()
     company, ts, notes = _transcripts(query, quarters, cache)
     if company is None:
         return ToneDrift(status=ResponseStatus.NOT_FOUND, notes=notes)
     q = tone_by_quarter(company.name, ts)
+    scored = {x.quarter for x in q}
+    for t in ts:
+        if t.quarter not in scored:
+            notes.append(f"{t.quarter}: too little management speech to score (under 300 words).")
     return ToneDrift(
         status=_status(ts, notes),
         company=company,
@@ -128,7 +135,7 @@ def tone_drift(query: str, quarters: int = 8, cache: Cache | None = None) -> Ton
     )
 
 
-def say_vs_do(query: str, quarters: int = 8, cache: Cache | None = None) -> SayVsDo:
+def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = None) -> SayVsDo:
     cache = cache or Cache()
     company, ts, notes = _transcripts(query, quarters, cache)
     if company is None:

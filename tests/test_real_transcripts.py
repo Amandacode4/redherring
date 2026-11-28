@@ -1,0 +1,37 @@
+"""Every transcript the exchange lists for a demo company must map to a quarter and be
+accounted for (parsed, duplicate, website-only or failed with a reason). Skips offline."""
+
+import glob
+
+import pytest
+
+from redherring.sources.exchange import find_demo_manifest
+from redherring.sources.transcripts import load_transcripts_with_coverage
+
+
+@pytest.mark.parametrize("symbol", ["OLAELEC", "HYUNDAI", "IDEAFORGE", "DOMS"])
+def test_every_transcript_maps_to_a_quarter(symbol):
+    company = find_demo_manifest(symbol).company
+    slug = symbol.lower()
+    if not glob.glob(f"data/cache/{slug}/nse_announcements/announcements.json"):
+        pytest.skip("announcements not cached")
+    ts, notes, cov = load_transcripts_with_coverage(company, None)
+    assert cov, "no transcripts listed"
+    for c in cov:
+        assert c.quarter, f"{symbol} transcript filed {c.filed} has no quarter"
+        assert c.status in {"parsed", "duplicate", "website_only", "failed"}
+        if c.status in {"website_only", "failed"}:
+            assert c.detail and c.detail in notes, "a skipped transcript must be in notes"
+    quarters = [t.quarter for t in ts]
+    assert len(quarters) == len(set(quarters))
+
+
+def test_ola_has_no_gaps():
+    company = find_demo_manifest("OLAELEC").company
+    if not glob.glob("data/cache/olaelec/nse_announcements/announcements.json"):
+        pytest.skip("announcements not cached")
+    ts, _, _ = load_transcripts_with_coverage(company, None)
+    assert [t.quarter for t in ts] == [
+        "Q1FY25", "Q2FY25", "Q3FY25", "Q4FY25", "Q1FY26", "Q2FY26",
+        "Q3FY26", "Q4FY26", "Q1FY27", "Q2FY27",
+    ]  # fmt: skip

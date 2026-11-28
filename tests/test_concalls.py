@@ -184,3 +184,40 @@ def test_zero_width_chars_removed():
     from redherring.parsing.pdf import _ZERO_WIDTH
 
     assert _ZERO_WIDTH.sub("", "Moderator:\u200b Hello") == "Moderator: Hello"
+
+
+def test_bulleted_transcript_with_repeated_labels(tmp_path):
+    """Ola's 2025 layout: every line bulleted, speaker labels on their own line and
+    repeated on every page (they must not be mistaken for running headers)."""
+    title = (
+        "Acme Limited\nQ1 FY26 Earnings Conference Call\nJuly 14, 2025\nManagement:\n"
+        "Mr. Ravi Kumar - Managing Director, Acme Limited\nPage 1 of 5"
+    )
+    pages = [title]
+    for i in range(4):
+        pages.append(
+            "Acme Limited\nJuly 14, 2025\n-  Moderator - Mr. Abhishek:\n"
+            "-   Welcome everyone.\n-   Mr. Ravi Kumar - Managing Director, Acme Limited:\n"
+            f"-   We expect EBITDA margin of {10 + i}% for FY27.\n"
+            "-  Management:\n-  Thank you for the question."
+        )
+    t = parse_transcript(_pdf(tmp_path / "b.pdf", pages))
+    roles = {x.speaker: x.role for x in t.turns}
+    assert t.quarter == "Q1FY26"
+    assert roles["Moderator"] == "moderator" and roles["Management"] == "management"
+    assert any(x.role == "management" and "EBITDA" in x.text for x in t.turns)
+    assert len([x for x in t.turns if x.speaker == "Moderator"]) == 4
+
+
+def test_cover_letter_only_maps_to_quarter(tmp_path):
+    from redherring.parsing.transcript import website_reference
+
+    letter = (
+        "Sub: Transcript of Conference Call on the Un-Audited Financial Results for the\n"
+        "quarter and nine months ended 31st December 2024, is available on the\n"
+        "Company's website at www.example.com/in/en"
+    )
+    p = _pdf(tmp_path / "l.pdf", [letter])
+    t = parse_transcript(p)
+    assert t.quarter == "Q3FY25" and not t.turns
+    assert website_reference(p) == "www.example.com/in/en"
