@@ -60,6 +60,16 @@ These are things *worth checking*, not verdicts. DOMS was picked as a likely "cl
 3. Restart Claude Desktop. The 8 RedHerring tools appear in the tools menu.
 
 ### Remote (custom connector by URL)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Amandacode4/redherring)
+
+1. Click the button (it reads `render.yaml`), and when asked for `REDHERRING_ALLOWED_HOSTS` enter the service hostname, e.g. `redherring.onrender.com`.
+2. Wait for the deploy, then open `https://<host>/health`; it should return `{"status": "ok"}`.
+3. In Claude: Settings → Connectors → Add custom connector → `https://<host>/mcp`.
+
+Note: free instances sleep when idle (first call takes ~30 s), the cache is wiped on restart, and exchange sites may treat cloud IPs more strictly than home connections. Responses say so when a source is unavailable.
+
+To run the HTTP server yourself:
 ```bash
 uv run redherring --transport http --host 0.0.0.0 --port 8000   # serves /mcp and /health
 ```
