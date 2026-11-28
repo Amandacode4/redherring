@@ -5,7 +5,7 @@ Tick items as they're done. Each phase ends with something that works end to end
 ## Phase 1 — Foundations (Nov 28–29)
 - [x] `uv` project, `pyproject.toml`, ruff, pytest, `.gitignore` (data/cache)
 - [x] FastMCP server with all 8 tools stubbed, returning typed placeholder responses
-- [ ] Connect the stub server to Claude Desktop and confirm the tools show up
+- [x] Connect the stub server to Claude Desktop and confirm the tools show up (config added Nov 28; confirm in the Desktop UI after restart)
 - [x] `parsing/pdf.py`: text extraction with page map + section splitter
 - [x] `sources/sebi.py` + `sources/exchange.py` with local-PDF fallback and cache
 - [x] Pick **4 demo companies** (mix: 1–2 recent IPOs, 1–2 listed 2–3 years ago with several concalls). Save their docs to `data/demo/`
@@ -44,16 +44,17 @@ Tick items as they're done. Each phase ends with something that works end to end
 - **Done when:** the card renders inside Claude for a demo company
 
 ## Phase 7 — Backtest (Dec 8)
-- [ ] Run `scan_prospectus` on 15–30 IPOs from 2–3 years ago
-- [ ] Compare risk score vs price performance since listing; chart it for the README
-- [ ] Report honestly, including where it's wrong
+- [x] Run `scan_prospectus` on 15–30 IPOs from 2–3 years ago
+- [x] Compare risk score vs price performance since listing; chart it for the README
+- [x] Report honestly, including where it's wrong
 
 ## Phase 8 — Hosting (Dec 9)
 - [x] Remote HTTP transport + Dockerfile/render.yaml (deploy itself needs Aman's account)
 - [ ] Connect to Claude by URL as a custom connector and retest everything
 
 ## Phase 9 — Ship (Dec 10–11)
-- [ ] README: pitch, 30-second GIF, tools table, connect steps, backtest chart, limitations, not-investment-advice note
+- [x] README: pitch, tools table, connect steps, backtest chart, limitations, not-investment-advice note
+- [ ] 30-second GIF for the README (record from Claude Desktop; see docs/demo-script.md)
 - [ ] 1–2 minute demo video
 - [ ] Submit the form early on **Dec 11** (repo public, video + screenshots linked)
 

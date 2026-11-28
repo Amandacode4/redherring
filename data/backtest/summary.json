@@ -1,0 +1,26 @@
+{
+  "run_date": "2026-11-28",
+  "price_date": "2026-11-27",
+  "window": [
+    "2023-07-01",
+    "2024-12-31"
+  ],
+  "candidates": 45,
+  "used": 22,
+  "excluded": 23,
+  "spearman_risk_vs_excess_return": -0.17,
+  "median_excess_return_by_bucket": {
+    "low (<25)": {
+      "n": 6,
+      "median_excess_return_pct": -32.4
+    },
+    "mid (25-49)": {
+      "n": 12,
+      "median_excess_return_pct": -13.6
+    },
+    "high (>=50)": {
+      "n": 4,
+      "median_excess_return_pct": -67.0
+    }
+  }
+}

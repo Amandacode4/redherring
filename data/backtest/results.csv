@@ -1,0 +1,46 @@
+symbol,name,listing_date,document,risk_score,high_flags,flags,checks_skipped,offer_price,latest_close,return_pct,nifty_return_pct,excess_return_pct,excluded
+GENSOL,Gensol Engineering Limited,2023-07-03,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+AARTECH,Aartech Solonics Limited,2023-07-10,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+LLOYDSME,Lloyds Metals And Energy Limited,2023-07-17,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+YATHARTH,Yatharth Hospital & Trauma Care Services Limited,2023-08-07,Yatharth Hospital & Trauma Care Services Limited - Prospectus,24.0,0,debt_vs_proceeds;rpt_vs_revenue,4,300.0,1076.85,258.9,30.7,228.3,
+REDTAPE,Redtape Limited,2023-08-11,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+DOLPHIN,Dolphin Offshore Enterprises (India) Limited,2023-08-21,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+TVSSCS,TVS Supply Chain Solutions Limited,2023-08-23,TVS Supply Chain Solutions Limited - Prospectus,62.0,2,pre_ipo_jump;debt_vs_proceeds;contingent_vs_networth,2,197.0,126.42,-35.8,31.7,-67.5,
+VPRPL,Vishnu Prakash R Punglia Limited,2023-09-05,Vishnu Prakash R Punglia Limited - Prospectus,37.0,1,pre_ipo_jump;contingent_vs_networth,5,99.0,25.22,-74.5,30.8,-105.3,
+DIACABS,Diamond Power Infrastructure Limited,2023-09-15,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+SAMHI,Samhi Hotels Limited,2023-09-22,SAMHI Hotels Limited - Prospectus,25.0,1,debt_vs_proceeds,3,126.0,156.43,24.2,30.2,-6.0,
+KALAMANDIR,Sai Silks (Kalamandir) Limited,2023-09-27,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+MVGJL,Manoj Vaibhav Gems N Jewellers Limited,2023-10-03,Manoj Vaibhav Gems N Jewellers Limited - Prospectus,12.0,0,rpt_vs_revenue,4,215.0,155.87,-27.5,31.1,-58.6,
+PLAZACABLE,Plaza Wires Limited,2023-10-12,Plaza Wires Limited - Prospectus,37.0,1,profit_without_cash;debt_vs_proceeds,5,54.0,48.92,-9.4,29.4,-38.8,
+IRMENERGY,IRM Energy Limited,2023-10-26,IRM Energy Limited - Prospectus,0.0,0,,7,505.0,247.51,-51.0,35.8,-86.8,
+MUFIN,Mufin Green Finance Limited,2023-11-06,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+LGHL,Laxmi Goldorna House Limited,2023-11-10,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+GANDHAR,Gandhar Oil Refinery (India) Limited,2023-11-30,Gandhar Oil Refinery India Limited - Prospectus,25.0,1,concentration,4,169.0,251.9,49.1,27.2,21.9,
+DOMS,DOMS Industries Limited,2023-12-20,DOMS Industries Limited - Prospectus,61.0,1,pre_ipo_jump;ofs_share;promoter_drop;rpt_vs_revenue,1,790.0,2282.9,189.0,21.1,167.9,
+MUTHOOTMF,Muthoot Microfin Limited,2023-12-26,Muthoot MicroFin Limited - prospectus,25.0,1,debt_vs_proceeds,7,291.0,162.1,-44.3,19.4,-63.7,
+RBZJEWEL,RBZ Jewellers Limited,2023-12-27,RBZ Jewellers Limited - Prospectus,25.0,1,profit_without_cash,6,100.0,159.57,59.6,18.3,41.3,
+DIGIDRIVE,Digidrive Distributors Limited,2024-01-10,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+MEDIASSIST,Medi Assist Healthcare Services Limited,2024-01-23,Medi Assist Healthcare Services Limited - RHP,12.0,0,contingent_vs_networth,7,,,,,,final offer price not in Medi Assist Healthcare Services Limited - RHP (SEBI has no final prospectus posted; the RHP shows a price band only)
+BLSE,BLS E-Services Limited,2024-02-06,BLS E-services Limited - Prospectus,37.0,1,pre_ipo_jump;contingent_vs_networth,4,,,,,,split/bonus since listing (Updates: BLS E-Services Limited has informed the Exchange regarding 'Intimation of credit confirmation of shares from De)
+JSFB,Jana Small Finance Bank Limited,2024-02-14,Jana Small Finance Bank Limited - Prospectus,12.0,0,ofs_share,7,414.0,422.0,1.9,17.2,-15.3,
+VSTL,Vibhor Steel Tubes Limited,2024-02-20,Vibhor Steel Tubes Limited - Prospectus,12.0,0,debt_vs_proceeds,6,151.0,99.38,-34.2,15.4,-49.5,
+EXICOM,Exicom Tele-Systems Limited,2024-03-05,Exicom Tele-Systems Limited - Prospectus,37.0,1,concentration;contingent_vs_networth,3,135.0,126.1,-6.6,14.5,-21.1,
+RKSWAMY,R K Swamy Limited,2024-03-12,R K Swamy Limited - Prospectus,62.0,2,ofs_share;promoter_drop;rpt_vs_revenue,2,288.0,78.76,-72.7,14.6,-87.3,
+SCILAL,Shipping Corporation of India Land and Assets Limited,2024-03-19,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+VHLTD,Viceroy Hotels Limited,2024-04-03,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+TARACHAND,Tara Chand InfraLogistic Solutions Limited,2024-04-16,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+BALUFORGE,Balu Forge Industries Limited,2024-04-29,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+AADHARHFC,Aadhar Housing Finance Limited,2024-05-15,Aadhar Housing Finance Limited,25.0,1,debt_vs_proceeds,4,315.0,422.65,34.2,15.3,18.8,
+BOROSCI,Borosil Scientific Limited,2024-06-07,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+DEEDEV,DEE Development Engineers Limited,2024-06-26,DEE Development Engineers Limited - Prospectus,49.0,1,promoter_drop;debt_vs_proceeds;contingent_vs_networth,1,203.0,436.75,115.1,7.3,107.9,
+VRAJ,Vraj Iron and Steel Limited,2024-07-03,Vraj Iron and Steel Limited - Prospectus,37.0,1,concentration;contingent_vs_networth,3,207.0,124.16,-40.0,5.4,-45.5,
+AGIIL,Agi Infra Limited,2024-07-15,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+AKUMS,Akums Drugs and Pharmaceuticals Limited,2024-08-06,Akums Drugs and Pharmaceuticals Limited - Prospectus,24.0,0,debt_vs_proceeds;contingent_vs_networth,2,679.0,756.75,11.5,6.7,4.7,
+OLAELEC,Ola Electric Mobility Limited,2024-08-09,Ola Electric Mobility Limited - Prospectus,36.0,0,promoter_drop;concentration;rpt_vs_revenue,0,76.0,32.04,-57.8,5.1,-62.9,
+SSDL,Saraswati Saree Depot Limited,2024-08-20,Saraswati Saree Depot Limited - RHP,25.0,1,ofs_share,4,,,,,,final offer price not in Saraswati Saree Depot Limited - RHP (SEBI has no final prospectus posted; the RHP shows a price band only)
+MFML,Mahalaxmi Fabric Mills Limited,2024-08-27,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+ECOSMOBLTY,Ecos (India) Mobility & Hospitality Limited,2024-09-04,ECOS India Mobility and Hospitality Limited - Prospectus,75.0,3,ofs_share;promoter_drop;rpt_vs_revenue,1,334.0,116.99,-65.0,1.6,-66.6,
+EUREKAFORB,Eureka Forbes Limited,2024-09-11,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"
+BAJAJHFL,Bajaj Housing Finance Limited,2024-09-16,Prospectus - Bajaj Housing Finance Limited,25.0,1,debt_vs_proceeds,5,70.0,80.05,14.4,0.9,13.5,
+PNGJL,P N Gadgil Jewellers Limited,2024-09-17,P N Gadgil Jewellers Limited - RHP,50.0,2,concentration;contingent_vs_networth,3,,,,,,final offer price not in P N Gadgil Jewellers Limited - RHP (SEBI has no final prospectus posted; the RHP shows a price band only)
+INDOUS,Indo Us Biotech Limited,2024-09-27,,,,,,,,,,,"no SEBI offer document (not an IPO, or not found)"

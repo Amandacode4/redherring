@@ -92,7 +92,28 @@ Design rules (from [CLAUDE.md](CLAUDE.md)):
 
 ## Backtest
 
-BACKTEST_SECTION
+Does the prospectus risk score say anything about how an IPO did afterwards? Short answer: **a little, in the expected direction, and not reliably.** Reproduce with `uv run python -m redherring.backtest 45`; raw results are in [`data/backtest/results.csv`](data/backtest/results.csv).
+
+![Risk score vs return since IPO](docs/backtest.png)
+
+**Setup.** NSE mainboard listings from Jul 2023 to Dec 2024, sorted by listing date, taking every k-th one to get 45 candidates (systematic, not hand-picked). Return = close on 27 Nov 2026 ÷ final offer price − 1, minus the Nifty 50's return over the same period. No dividends, no adjustment for anything else.
+
+**Who dropped out (23 of 45), and why:** 19 had no SEBI offer document because they weren't IPOs (demergers, SME migrations, moves from BSE). 3 had no final prospectus posted on SEBI, only an RHP with a price band. 1 had a stock split, so its unadjusted prices would mislead. **22 IPOs were used.**
+
+| Risk score bucket | IPOs | Median return vs Nifty |
+|---|---|---|
+| Low (< 25) | 6 | −32 pp |
+| Mid (25–49) | 12 | −14 pp |
+| High (≥ 50) | 4 | −67 pp |
+
+Spearman rank correlation between risk score and excess return: **ρ = −0.17**. That's in the expected direction, but with 22 IPOs anything below about |0.42| is indistinguishable from noise, and the buckets aren't even monotonic.
+
+**Where it's wrong:**
+- **DOMS** (risk 61) beat the Nifty by 168 pp. The flags that fired (heavy OFS, promoter selling down to 75%, a profit jump before the IPO) were real, but the business kept growing. Insiders selling doesn't mean the business is weak.
+- **IRM Energy** (risk 0, no flags) trailed the Nifty by 87 pp. A clean prospectus doesn't protect against a valuation or sector de-rating.
+- **Lenders were false positives** in the first run: for banks and NBFCs, loans given out count as operating cash outflow, so "profit without cash" fired for Muthoot Microfin, Aadhar Housing Finance and Bajaj Housing Finance. Fixed: the check now detects lenders and skips with a reason.
+
+**Takeaway.** The checks are useful for what they're built for: pointing a reader at specific pages worth questioning. As a stock-picking signal the score is weak. Most of these IPOs trailed the index whatever their score, which is a known pattern in Indian IPOs and says nothing about the checks.
 
 ## Limitations (read these)
 
@@ -107,7 +128,7 @@ BACKTEST_SECTION
 
 ```bash
 uv sync
-uv run pytest            # 117 tests; real-prospectus tests skip if PDFs aren't cached
+uv run pytest            # 124 tests; real-prospectus tests skip if PDFs aren't cached
 uv run ruff check . && uv run ruff format .
 uv run python -m redherring.backtest 45
 uv run python scripts/backtest_chart.py
