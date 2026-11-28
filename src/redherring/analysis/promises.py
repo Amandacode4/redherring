@@ -78,9 +78,12 @@ _NUM = (
 )
 _NUM_RX = re.compile(_NUM, re.I)
 _DEADLINE = re.compile(
-    r"(?i)\b(?:by|in|for|during|till|until|through|before|within|end of)\s+"
+    r"(?i)\b(?:by|in|for|during|till|until|through|before|within|end of|ahead to|to)\s+"
     r"(?:the\s+)?(?:end of\s+)?(?:(?P<q>q[1-4])\s*(?:of\s+)?)?(?:fy|fiscal|financial year)\s*'?\s*"
     r"(?P<fy>\d{2,4})\b"
+)
+_BARE_QUARTER = re.compile(
+    r"(?i)\b(?:in|for|by|our|from|during)\s+(?:the\s+)?q([1-4])\b(?!\s*(?:fy|'))"
 )
 _REL_DEADLINE = re.compile(
     r"(?i)\b(next (?:fiscal|financial )?year|next quarter|this (?:fiscal|financial )?year|"
@@ -89,6 +92,17 @@ _REL_DEADLINE = re.compile(
     r"(?:the )?(?:coming|current) (?:fiscal |financial )?year|"
     r"full[- ]year|for the (?:fiscal|financial) year|(?:in )?h2|second half|"
     r"remaining (?:part of the )?year)\b"
+)
+# Sentences that state a scenario rather than a reported number.
+_HYPOTHETICAL = re.compile(
+    r"(?i)\b(means|would|could|forecast\w*|project\w*|if|assum\w*|scenario|potential(?:ly)?|"
+    r"aspir\w*|target\w*|plan\w*|aim\w*|idea|intend\w*)\b"
+)
+# Forward-looking but not a commitment: potentials, rules of thumb, conditions.
+_NOT_COMMITMENT = re.compile(
+    r"(?i)\b(potential|parity|rule of thumb|beyond|have to|need to|would need|if we|"
+    r"for example|for instance|in some markets|theoretical\w*|hypothetical\w*|"
+    r"industry|market (?:size|will)|by 20[3-9]\d)\b"
 )
 _HEDGE_BLOCKLIST = re.compile(r"(?i)forward[- ]looking statements?|safe harbo")
 
@@ -203,13 +217,57 @@ _NOT_A_PROMISE = re.compile(
 )
 
 
-def normalise_metric(metric: str, unit: str, kind: str) -> str:
-    """'EBITDA of 11%' is a margin; 'profit ... 10%' is a PAT margin (unless it's growth)."""
-    if unit == "%" and kind == "level":
-        return {"ebitda": "ebitda margin", "profit": "pat margin"}.get(metric, metric)
-    if unit == "%" and kind == "growth" and metric == "revenue":
-        return "revenue growth"
+_COUNT_WORDS = re.compile(
+    r"(?i)^\W*(?:\w+\s+){0,3}?(vehicles?|units?|scooters?|motorcycles?|bikes?|cars?|drones?|"
+    r"pens?|pencils?|orders?|stores?|outlets?|customers?)\b"
+)
+_MONEY_UNITS = {"crore", "billion", "lakh", "million"}
+
+
+def fix_metric_by_unit(metric: str, unit: str, sentence: str, pos: int) -> str | None:
+    """Counts are volume ('3.25 lakh vehicles'); rupee amounts are never volume."""
+    after = sentence[pos : pos + 60]
+    m = _COUNT_WORDS.search(re.sub(r"^[\d.,\s]+(?:crores?|lakhs?|million|units?)?", "", after))
+    if m and metric not in ("capacity", "stores", "order book"):
+        return "stores" if m[1].lower().startswith(("store", "outlet")) else "volume"
+    if metric == "volume" and unit in _MONEY_UNITS:
+        return None  # a rupee amount labelled as volume: ambiguous, drop
     return metric
+
+
+# Metrics whose % target is unambiguous as a level (a margin, a share, a utilisation).
+_PCT_LEVEL_OK = {"ebitda margin", "gross margin", "pat margin", "margin", "market share"}
+_GROWTH_NAMES = {
+    "revenue": "revenue growth",
+    "revenue growth": "revenue growth",
+    "ebitda": "ebitda growth",
+    "profit": "profit growth",
+    "volume": "volume growth",
+    "exports": "export growth",
+    "order book": "order book growth",
+}
+
+
+def normalise_metric(
+    metric: str, unit: str, kind: str, sentence: str = "", pos: int = 0
+) -> str | None:
+    """Give a % target a precise meaning, or None if it's ambiguous.
+
+    "EBITDA of 11%" is a margin; "revenue ... 18% growth" is revenue growth; "revenue ... 2%"
+    could be a share, a margin or growth, so it is rejected rather than guessed.
+    """
+    if unit != "%":
+        return metric
+    if kind == "growth":
+        return _GROWTH_NAMES.get(metric, metric if metric in _PCT_LEVEL_OK else None)
+    window = sentence[max(0, pos - 60) : pos + 40].lower()
+    if metric == "ebitda":
+        return "ebitda margin"
+    if metric == "profit" and "margin" in window:
+        return "pat margin"
+    if metric == "capacity" and "utili" in window:
+        return "capacity utilisation"
+    return metric if metric in _PCT_LEVEL_OK else None
 
 
 def number_kind(sentence: str, pos: int) -> str:
@@ -233,6 +291,14 @@ def resolve_deadline(sentence: str, said_quarter: str) -> str | None:
     if m := _DEADLINE.search(sentence):
         fy = int(m["fy"]) % 100
         return f"{m['q'].upper()}FY{fy:02d}" if m["q"] else f"FY{fy:02d}"
+    if m := _BARE_QUARTER.search(sentence):
+        # "our Q1 outlook", "in Q4": the next such quarter after the call
+        q = int(m[1])
+        cand = add_quarters(said_quarter, 1)
+        for _ in range(4):
+            if cand.startswith(f"Q{q}"):
+                return cand
+            cand = add_quarters(cand, 1)
     if m := _REL_DEADLINE.search(sentence):
         cur_fy = int(said_quarter[-2:])
         phrase = m[1].lower()
@@ -265,6 +331,14 @@ def resolve_deadline(sentence: str, said_quarter: str) -> str | None:
             return f"FY{cur_fy + max(1, round(k / 12)):02d}"
         return f"FY{cur_fy + k:02d}"
     return None
+
+
+DEFAULT_HORIZON_QUARTERS = 4  # no time frame stated: assume about a year
+
+
+def add_quarters(quarter: str, n: int) -> str:
+    end = quarter_end(quarter)
+    return fiscal_quarter(end + dt.timedelta(days=int(91.3 * n)))
 
 
 def deadline_end(deadline: str) -> dt.date:
@@ -312,10 +386,22 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
                     continue
                 if _NOT_A_PROMISE.search(s[max(0, pos - 80) : pos + 20]):
                     continue
-                metric = normalise_metric(metric, target.unit, number_kind(s, pos))
+                if _NOT_COMMITMENT.search(s):
+                    continue
+                if re.match(r"[\d.,]+\s*(?:%|percent|per cent)\s+of\b", s[pos:], re.I):
+                    continue  # "20% of margin savings": a share of something else
+                metric = fix_metric_by_unit(metric, target.unit, s, pos)
+                if metric is None:
+                    continue
+                metric = normalise_metric(metric, target.unit, number_kind(s, pos), s, pos)
+                if metric is None:
+                    continue  # ambiguous target (e.g. "revenue ... 2%"): not a usable promise
                 deadline = resolve_deadline(s, t.quarter)
+                inferred = deadline is None
+                if inferred:
+                    deadline = add_quarters(t.quarter, DEFAULT_HORIZON_QUARTERS)
                 tgt = f"{target.value:g}{' ' + target.unit if target.unit not in ('%', '') else target.unit}"  # noqa: E501
-                key = (metric, tgt, deadline)
+                key = (metric, tgt, None if inferred else deadline)
                 if key in seen:
                     continue  # repeated guidance: keep the first time it was said
                 seen.add(key)
@@ -326,6 +412,7 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
                         metric=metric,
                         target=tgt,
                         deadline=deadline,
+                        deadline_inferred=inferred,
                         speaker=turn.speaker,
                         quarter=t.quarter,
                         citation=cite(company_name, t, turn.page),
@@ -346,24 +433,126 @@ class _Actual(BaseModel):
     page: int
 
 
-def _actuals(metric: str, unit: str, kind: str, transcripts: list[Transcript]) -> list[_Actual]:
-    """Past-tense management statements about `metric` with a number in the same unit."""
+_SCOPE = re.compile(
+    r"(?i)\b(excluding|ex-|subsidiar\w*|segment|division|vertical|standalone|"
+    r"domestic|export\w*|international|b2b|b2c|product line|\w+ business|they)\b"
+)
+
+
+_SEQUENTIAL = re.compile(
+    r"(?i)\b(q-?o-?q|sequential\w*|quarter[- ]on[- ]quarter)\b|from\s+(?:rs\.?|inr|₹)?\s*[\d,.]+\s*"
+    r"crores?\s+in\s+q[1-4]"
+)
+
+
+def metric_distance(sentence: str, metric: str, pos: int) -> int:
+    """Characters between the nearest mention of `metric` before the number and the number."""
+    best = 10**6
+    for m in _metric_rx(metric).finditer(sentence):
+        if m.end() <= pos:
+            best = min(best, pos - m.end())
+        elif m.start() - pos <= 15:  # unit-like metric right after the number ("6 GWh")
+            best = 0
+    if metric.endswith("growth") and best == 10**6:  # "grew 18%" style
+        for m in _GROWTH_WORDS.finditer(sentence):
+            if m.end() <= pos:
+                best = min(best, pos - m.end())
+    return best
+
+
+def scope_mismatch(promise: str, actual: str) -> bool:
+    """An actual about a narrower scope (a subsidiary, a segment, 'excluding X') doesn't
+    settle a company-level promise, unless the promise named the same scope."""
+    a = {m.lower() for m in _SCOPE.findall(actual)}
+    p = {m.lower() for m in _SCOPE.findall(promise)}
+    return bool(a - p)
+
+
+_GENERIC_QUALIFIERS = {
+    "our",
+    "the",
+    "total",
+    "consolidated",
+    "overall",
+    "net",
+    "gross",
+    "operating",
+    "company",
+    "company's",
+    "group",
+    "a",
+    "an",
+    "its",
+    "of",
+    "in",
+    "and",
+    "with",
+    "for",
+    "quarterly",
+    "annual",
+    "q1",
+    "q2",
+    "q3",
+    "q4",
+}
+
+
+def _unit_matches(sentence: str, unit: str) -> list[tuple[_Number, int]]:
+    """Every quantity in the sentence with the given unit (ranges give their lower bound)."""
+    out = []
+    for m in _NUM_RX.finditer(sentence):
+        before = sentence[max(0, m.start() - 3) : m.start()].lower()
+        if re.fullmatch(r"(19|20)\d\d", m["num"]) or "fy" in before or before.endswith("q"):
+            continue
+        n = _parse_number(m)
+        if n and n.unit == unit:
+            out.append((n, m.start()))
+    return out
+
+
+def qualifier_mismatch(promise: str, actual: str, metric: str, pos: int) -> bool:
+    """'Auto revenue', 'service revenue': a specific word right before the metric names a
+    narrower scope than the promise, unless the promise used the same word."""
+    for m in _metric_rx(metric).finditer(actual):
+        if m.end() > pos:
+            break
+        words = re.findall(r"[A-Za-z']+", actual[max(0, m.start() - 25) : m.start()])
+        if words and words[-1].lower() not in _GENERIC_QUALIFIERS:
+            return words[-1].lower() not in promise.lower()
+    return False
+
+
+def _actuals(
+    metric: str, unit: str, kind: str, transcripts: list[Transcript], promise_statement: str = ""
+) -> list[_Actual]:
+    """Past-tense management statements reporting `metric` as a number in the same unit.
+
+    Filters (each documented in check_promise): no forward-looking or hypothetical wording,
+    same scope as the promise, not quarter-on-quarter growth for a YoY target, and the number
+    must sit close to the metric it describes.
+    """
     found = []
     for t in transcripts:
         for turn in t.turns:
             if turn.role != "management":
                 continue
             for s in sentences(turn.text):
-                tm = _target_match(s)
-                if not tm or not _PAST.search(s) or _FORWARD.search(s):
+                if not _PAST.search(s) or _FORWARD.search(s) or _HYPOTHETICAL.search(s):
                     continue
-                n, pos = tm
-                actual_metric = normalise_metric(
-                    find_metric(s, near=pos) or "", n.unit, number_kind(s, pos)
-                )
-                if actual_metric != metric:
+                if scope_mismatch(promise_statement, s):
                     continue
-                if n.unit == unit and number_kind(s, pos) == kind:
+                if kind == "growth" and _SEQUENTIAL.search(s):
+                    continue  # quarter-on-quarter growth isn't comparable to a YoY target
+                for n, pos in _unit_matches(s, unit):
+                    if number_kind(s, pos) != kind or metric_distance(s, metric, pos) > 80:
+                        continue
+                    found_metric = normalise_metric(
+                        find_metric(s, near=pos) or "", n.unit, number_kind(s, pos), s, pos
+                    )
+                    if found_metric != metric:
+                        continue
+                    if qualifier_mismatch(promise_statement, s, metric, pos):
+                        continue
                     found.append(
                         _Actual(
                             kind=kind,
@@ -374,11 +563,20 @@ def _actuals(metric: str, unit: str, kind: str, transcripts: list[Transcript]) -
                             page=turn.page,
                         )
                     )
+                    break
     return found
 
 
+def _metric_rx(metric: str) -> re.Pattern[str]:
+    if metric in _METRIC_RX:
+        return _METRIC_RX[metric]
+    base = metric.replace(" growth", "").replace(" utilisation", "")
+    base = {"export": "exports"}.get(base, base)
+    return _METRIC_RX.get(base, re.compile(re.escape(base), re.I))
+
+
 def _mentions(metric: str, transcripts: list[Transcript]) -> int:
-    rx = _METRIC_RX[metric]
+    rx = _metric_rx(metric)
     return sum(
         1
         for t in transcripts
@@ -392,81 +590,118 @@ def _split_target(target: str) -> tuple[float, str]:
     return (float(m[1]), m[2].strip()) if m else (0.0, "")
 
 
+def comparable(actual: float, target: float, unit: str) -> bool:
+    """Is a reported number about the same thing as the target? Far-off values usually
+    measure something else (a segment vs the whole company, a subsidiary's margin)."""
+    if target <= 0:
+        return False
+    if unit == "%":
+        return abs(actual - target) <= 6 or 0.55 <= actual / target <= 1.8
+    return 0.55 <= actual / target <= 2.5  # beating a capacity/volume target counts
+
+
+_STOCK_METRICS = {"capacity", "stores", "order book", "debt"}
+_PERIOD_SUFFIXES = ("growth", "margin", "market share", "utilisation")
+
+
 def check_promise(
     p: Promise, company_name: str, transcripts: list[Transcript], today: dt.date
 ) -> PromiseCheck:
-    later = [
-        t for t in transcripts if t.quarter and quarter_end(t.quarter) > quarter_end(p.quarter)
-    ]
-    target_v, unit = _split_target(p.target or "")
-    deadline = deadline_end(p.deadline) if p.deadline else None
-    last_seen = max((quarter_end(t.quarter) for t in transcripts if t.quarter), default=None)
+    """Resolve a promise against what management later reported on calls.
 
-    # Reported values after the promise, in the same unit
+    - pending: no call yet covers the deadline quarter
+    - kept: a later reported number meets the target (for growth/margin/share targets, a
+      number reported around the deadline; for capacity-type targets, any time up to two
+      quarters after it)
+    - missed: comparable numbers were reported around the deadline and none met it
+    - dropped: deadline covered, and the metric is never mentioned again by management
+    - unverified: deadline covered, metric still discussed, no comparable number found
+    """
+    target_v, unit = _split_target(p.target or "")
+    deadline_q = p.deadline or add_quarters(p.quarter, DEFAULT_HORIZON_QUARTERS)
+    dl_end = deadline_end(deadline_q)
+    said_end = quarter_end(p.quarter)
+    later = [t for t in transcripts if t.quarter and quarter_end(t.quarter) > said_end]
+    covered = [t for t in later if quarter_end(t.quarter) >= dl_end]
     tm = _target_match(p.statement)
     pos = tm[1] if tm else 0
     kind = number_kind(p.statement, pos)
-    acts = _actuals(p.metric or "", unit, kind, later) if p.metric and unit else []
-    after_deadline = [a for a in acts if deadline and quarter_end(a.transcript.quarter) >= deadline]
-    # Lower-is-better metrics: debt and capex targets are ceilings, the rest are floors.
     lower_better = is_ceiling(p.statement, pos, p.metric)
+    # Flows (revenue, margins, growth, volume, capex...) are judged on the deadline period;
+    # stocks (capacity, stores, order book, debt) count whenever they are reached.
+    period_metric = (p.metric or "") not in _STOCK_METRICS
 
     def meets(v: float) -> bool:
         tol = 0.02 * target_v
         return v <= target_v + tol if lower_better else v >= target_v - tol
 
-    # Only numbers reported at/after the deadline settle a dated promise; earlier ones are
-    # progress notes. Undated promises can be settled by any later reported number.
-    settling = acts if deadline is None else after_deadline
-    if settling and any(meets(a.value) for a in settling):
-        a = next(a for a in settling if meets(a.value))
+    acts = _actuals(p.metric or "", unit, kind, later, p.statement) if p.metric and unit else []
+    # A reported number far from the target is about something else (a segment vs the
+    # whole company, a different period): only numbers of comparable size settle a promise.
+    acts = [a for a in acts if comparable(a.value, target_v, unit)]
+    if period_metric:
+        # Growth/margin/share targets are judged on the deadline period itself: the quarters
+        # of that fiscal year, or that one quarter.
+        if deadline_q.startswith("FY"):
+            lo = dt.date(dl_end.year - 1, 3, 31) + dt.timedelta(days=1)
+        else:
+            lo = quarter_end(add_quarters(deadline_q, -1)) + dt.timedelta(days=1)
+        hi = dl_end
+    else:
+        # Capacity, volume, amounts: reached any time from the promise up to the call
+        # that covers the quarter after the deadline.
+        lo, hi = said_end + dt.timedelta(days=1), dl_end + dt.timedelta(days=92)
+    window = [a for a in acts if lo <= quarter_end(a.transcript.quarter) <= hi]
+    when = f"by {deadline_q}" + (
+        " (no time frame stated; assumed ~4 quarters)" if p.deadline_inferred else ""
+    )
+
+    hit = next((a for a in window if meets(a.value)), None)
+    if hit:
         return PromiseCheck(
             promise=p,
             status=PromiseStatus.KEPT,
-            actual=f"{a.value:g}{unit}",
-            evidence=f'Target {p.target}; later reported: "{a.sentence}"',
-            citations=[p.citation, cite(company_name, a.transcript, a.page)],
+            actual=f"{hit.value:g}{unit}",
+            evidence=f"Target {p.target} {when}; reported in {hit.transcript.quarter}: "
+            f'"{hit.sentence}"',
+            citations=[p.citation, cite(company_name, hit.transcript, hit.page)],
         )
-    if after_deadline:
-        a = after_deadline[-1]
-        return PromiseCheck(
-            promise=p,
-            status=PromiseStatus.MISSED,
-            actual=f"{a.value:g}{unit}",
-            evidence=f"Target {p.target} by {p.deadline}; reported after the deadline: "
-            f'"{a.sentence}"',
-            citations=[p.citation, cite(company_name, a.transcript, a.page)],
-        )
-    if deadline is None or deadline > today or (last_seen and deadline > last_seen):
-        when = f"by {p.deadline}" if p.deadline else "(no deadline stated)"
-        progress = ""
-        cites = [p.citation]
+    if not covered:
+        progress, cites = "", [p.citation]
         if acts:
             a = acts[-1]
-            ok = "on track" if meets(a.value) else "behind so far"
-            progress = f" Latest reported ({a.transcript.quarter}): {a.value:g}{unit}, {ok}."
+            state = "on track" if meets(a.value) else "behind so far"
+            progress = f" Latest reported ({a.transcript.quarter}): {a.value:g}{unit}, {state}."
             cites.append(cite(company_name, a.transcript, a.page))
         return PromiseCheck(
             promise=p,
             status=PromiseStatus.PENDING,
             actual=f"{acts[-1].value:g}{unit}" if acts else None,
-            evidence=f"Target {p.target} {when}; no call after the deadline yet.{progress}",
+            evidence=f"Target {p.target} {when}; no call covering {deadline_q} yet.{progress}",
             citations=cites,
         )
-    after = [t for t in later if quarter_end(t.quarter) >= deadline]
-    if p.metric and _mentions(p.metric, after) == 0:
+    if window:
+        a = window[-1]
+        return PromiseCheck(
+            promise=p,
+            status=PromiseStatus.MISSED,
+            actual=f"{a.value:g}{unit}",
+            evidence=f"Target {p.target} {when}; reported in {a.transcript.quarter}: "
+            f'"{a.sentence}"',
+            citations=[p.citation, cite(company_name, a.transcript, a.page)],
+        )
+    if p.metric and _mentions(p.metric, covered) == 0:
         return PromiseCheck(
             promise=p,
             status=PromiseStatus.DROPPED,
             citations=[p.citation],
-            evidence=f"Deadline {p.deadline} has passed and management did not "
-            f"mention {p.metric} in the {len(after)} later call(s).",
+            evidence=f"Target {p.target} {when}. Management did not mention {p.metric} in the "
+            f"{len(covered)} call(s) from {covered[0].quarter} on.",
         )
     return PromiseCheck(
         promise=p,
         status=PromiseStatus.UNVERIFIED,
         citations=[p.citation],
-        evidence=f"Deadline {p.deadline} has passed; {p.metric} is still "
-        "discussed but no comparable reported number was found. Check the "
-        "results filings.",
+        evidence=f"Target {p.target} {when}. {p.metric} is still discussed, but management "
+        "didn't state a comparable number on later calls. Check the results filings.",
     )

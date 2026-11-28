@@ -197,7 +197,11 @@ def parse_transcript(
             )
             if is_speaker:
                 started = True
-                turns.append(Turn(speaker=name, role="", text=(m[2] or "").strip(), page=page.page))
+                text = (m[2] or "").strip()
+                # "Mr. X - Chairman and Managing Director, Acme Limited:" is all label.
+                if text.endswith(":") and len(text) < 140 and not re.search(r"[.?!]\s", text):
+                    text = ""
+                turns.append(Turn(speaker=name, role="", text=text, page=page.page))
             elif started and turns:
                 turns[-1].text += " " + ln
 

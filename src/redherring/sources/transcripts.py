@@ -18,7 +18,7 @@ from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
 
-PARSER_VERSION = "6"
+PARSER_VERSION = "7"
 
 
 def _download(url: str) -> bytes:

@@ -221,3 +221,70 @@ def test_cover_letter_only_maps_to_quarter(tmp_path):
     t = parse_transcript(p)
     assert t.quarter == "Q3FY25" and not t.turns
     assert website_reference(p) == "www.example.com/in/en"
+
+
+# --- Fix 2: promise resolution rules -------------------------------------------------
+
+
+def test_ambiguous_percent_is_not_a_promise():
+    t = T(
+        "Q3FY25",
+        "Our estimate is that warranty as a percentage of revenue will be below 2%.",
+        "We will see volumes rise as 20% of margin savings come in.",
+    )
+    assert P.extract_promises("Acme", [t]) == []
+
+
+def test_missing_deadline_is_inferred_and_flagged():
+    t = T("Q2FY25", "We will reach a market share of 30%.")
+    [p] = P.extract_promises("Acme", [t])
+    assert p.deadline == "Q2FY26" and p.deadline_inferred
+
+
+def test_bare_quarter_deadline():
+    t = T("Q4FY25", "And in our Q1 outlook, we expect revenue of about 800 crores.")
+    [p] = P.extract_promises("Acme", [t])
+    assert p.deadline == "Q1FY26" and not p.deadline_inferred
+
+
+def test_past_deadline_never_pending():
+    said = T("Q2FY25", "We will reach a market share of 30% by FY25.")
+    later = T("Q2FY26", "Our market share remains healthy and we are gaining share.")
+    [p] = P.extract_promises("Acme", [said])
+    r = P.check_promise(p, "Acme", [said, later], dt.date(2026, 11, 28))
+    assert r.status == PromiseStatus.UNVERIFIED
+
+
+def test_period_target_judged_on_its_own_period():
+    said = T("Q4FY24", "We expect EBITDA margin of 16% for FY24.")
+    next_year = T("Q2FY25", "The EBITDA margin for Q2 FY25 stood at 18.8%.")
+    [p] = P.extract_promises("Acme", [said])
+    r = P.check_promise(p, "Acme", [said, next_year], dt.date(2026, 1, 1))
+    assert r.status != PromiseStatus.KEPT  # an FY25 number can't settle an FY24 target
+
+
+def test_hypothetical_and_narrow_scope_actuals_rejected():
+    said = T("Q4FY25", "We expect consolidated revenue of 800 crores in Q1.")
+    later = T(
+        "Q1FY26",
+        "A 1,000 crore revenue means about 60,000 units.",
+        "Auto revenue grew to 900 crores this quarter.",
+        "Uniclan, our subsidiary, reported revenue of 820 crores for the quarter.",
+    )
+    [p] = P.extract_promises("Acme", [said])
+    r = P.check_promise(p, "Acme", [said, later], dt.date(2026, 1, 1))
+    assert r.status == PromiseStatus.UNVERIFIED
+
+
+def test_incomparable_number_ignored():
+    assert not P.comparable(470, 100, "crore")  # a segment target vs company revenue
+    assert P.comparable(6, 3, "gwh")  # beating a capacity target
+    assert not P.comparable(17.5, 8, "%")
+
+
+def test_sequential_growth_not_compared_with_yoy_target():
+    said = T("Q4FY25", "We expect revenue growth of 18% for FY26.")
+    later = T("Q1FY26", "Operating revenues grew by 10.5% from Rs.508 crores in Q4 FY25.")
+    [p] = P.extract_promises("Acme", [said])
+    r = P.check_promise(p, "Acme", [said, later], dt.date(2026, 11, 28))
+    assert r.status != PromiseStatus.MISSED

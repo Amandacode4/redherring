@@ -135,6 +135,9 @@ class Promise(BaseModel):
     metric: str | None = Field(default=None, description="e.g. 'revenue growth', 'EBITDA margin'")
     target: str | None = Field(default=None, description="e.g. '25%', '₹500 cr'")
     deadline: str | None = Field(default=None, description="e.g. 'FY26', 'Q3FY25'")
+    deadline_inferred: bool = Field(
+        default=False, description="True if no time frame was stated and one was assumed"
+    )
     speaker: str | None = None
     quarter: str = Field(description="Quarter of the concall where it was said")
     citation: Citation
