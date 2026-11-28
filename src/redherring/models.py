@@ -216,11 +216,29 @@ class SayVsDo(ToolResponse):
 
 class ObjectUtilisation(BaseModel):
     object: str = Field(description="Stated object of the issue")
-    planned_cr: float | None = Field(default=None, description="₹ crore, per prospectus")
-    utilised_cr: float | None = Field(default=None, description="₹ crore, latest disclosure")
-    deviation_cr: float | None = None
-    planned_by: str | None = None
+    planned_cr: float | None = Field(
+        default=None, description="₹ crore, per prospectus (None = object added after the IPO)"
+    )
+    revised_cr: float | None = Field(
+        default=None, description="₹ crore, current allocation per the latest report"
+    )
+    utilised_cr: float | None = Field(
+        default=None, description="₹ crore, cumulative, per the latest report"
+    )
+    deviation_cr: float | None = Field(
+        default=None, description="revised_cr - planned_cr (non-zero = the plan was changed)"
+    )
+    as_of: dt.date | None = None
+    planned_by: str | None = None  # deprecated: use as_of
     citations: list[Citation] = Field(default_factory=list)
+
+
+class UtilisationPoint(BaseModel):
+    quarter_ended: dt.date
+    utilised_cr: float = Field(description="Cumulative utilisation of net proceeds")
+    allocated_cr: float | None = None
+    source_doc: str
+    url: str | None = None
 
 
 class IpoMoneyTrail(ToolResponse):
@@ -229,6 +247,13 @@ class IpoMoneyTrail(ToolResponse):
     ofs_cr: float | None = None
     objects: list[ObjectUtilisation] = Field(default_factory=list)
     deviations_reported: list[str] = Field(default_factory=list)
+    as_of: dt.date | None = Field(
+        default=None, description="Quarter end of the most recent utilisation disclosure used"
+    )
+    as_of_source: str | None = None
+    history: list[UtilisationPoint] = Field(
+        default_factory=list, description="Cumulative utilisation by quarter, oldest first"
+    )
 
 
 # --- company_report_card --------------------------------------------------------------
@@ -261,4 +286,7 @@ class ReportCard(ToolResponse):
     promise_counts: dict[PromiseStatus, int] = Field(default_factory=dict)
     promise_timeline: list[TimelinePoint] = Field(default_factory=list)
     ipo_objects: list[ObjectUtilisation] = Field(default_factory=list)
+    ipo_as_of: dt.date | None = None
+    ipo_as_of_source: str | None = None
+    ipo_history: list[UtilisationPoint] = Field(default_factory=list)
     tone: list[QuarterTone] = Field(default_factory=list)

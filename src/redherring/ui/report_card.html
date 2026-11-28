@@ -39,6 +39,7 @@
   .q .dots { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; min-height: 14px; }
   .q .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
   .bar-row { margin: 8px 0; }
+  .asof { font-size: 13px; font-weight: 600; margin: -2px 0 6px; }
   .bar-name { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
   .bar-name span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .bar { height: 8px; background: var(--bar-bg); border-radius: 4px; overflow: hidden; margin-top: 3px; }
@@ -151,19 +152,34 @@
 
     // IPO money
     app.append($("h2", {}, "Where the IPO money went"));
-    const objs = (d.ipo_objects || []).filter(o => o.planned_cr);
-    const asOf = objs.map(o => o.planned_by).find(Boolean);
-    if (asOf) app.append($("div", {class: "sub", style: "margin-top:-4px"}, asOf));
+    const objs = (d.ipo_objects || []).filter(o => o.planned_cr || o.revised_cr);
+    if (d.ipo_as_of) app.append($("div", {class: "asof"},
+      `As of ${d.ipo_as_of}`, $("span", {class: "sub"}, ` · latest ${d.ipo_as_of_source || "disclosure"}`)));
     if (!objs.length) app.append($("p", {class: "empty"},
       "No objects to trace (an offer for sale only, or utilisation not readable)."));
     else objs.forEach(o => {
-      const pct = o.utilised_cr == null ? null : Math.min(100, 100 * o.utilised_cr / o.planned_cr);
+      const base = o.revised_cr != null ? o.revised_cr : o.planned_cr;
+      const pct = o.utilised_cr == null || !base ? null : Math.min(100, 100 * o.utilised_cr / base);
+      const changed = o.planned_cr == null ? " (added after IPO)"
+        : (o.revised_cr != null && Math.abs(o.revised_cr - o.planned_cr) >= Math.max(5, 0.05 * o.planned_cr))
+          ? ` (plan ₹${fmt(o.planned_cr)} cr → ₹${fmt(o.revised_cr)} cr)` : "";
       app.append($("div", {class: "bar-row"},
-        $("div", {class: "bar-name"}, $("span", {}, o.object.length > 70 ? o.object.slice(0, 68) + "…" : o.object),
-          $("span", {}, pct == null ? `₹${fmt(o.planned_cr)} cr planned · use not reported`
-                                    : `₹${fmt(o.utilised_cr)} of ₹${fmt(o.planned_cr)} cr (${fmt(pct, 0)}%)`)),
+        $("div", {class: "bar-name"}, $("span", {}, (o.object.length > 60 ? o.object.slice(0, 58) + "…" : o.object) + changed),
+          $("span", {}, o.utilised_cr == null ? `₹${fmt(base)} cr allocated · use not reported`
+                                    : `₹${fmt(o.utilised_cr)} of ₹${fmt(base)} cr${pct == null ? "" : ` (${fmt(pct, 0)}%)`}`)),
         $("div", {class: "bar"}, $("div", {style: `width: ${pct || 0}%`}))));
     });
+    const hist = d.ipo_history || [];
+    if (hist.length >= 2) {
+      const total = Math.max(...hist.map(h => h.allocated_cr || h.utilised_cr), 1);
+      const row = $("div", {class: "timeline", style: "margin-top:8px"});
+      hist.forEach(h => row.append($("div", {class: "q"},
+        $("div", {style: "height: 40px; display: flex; align-items: flex-end; justify-content: center;"},
+          $("div", {title: `${h.quarter_ended}: ₹${fmt(h.utilised_cr)} cr used`,
+                    style: `width: 14px; height: ${Math.max(2, 40 * h.utilised_cr / total)}px; background: var(--bar); border-radius: 3px 3px 0 0;`})),
+        $("div", {class: "lbl"}, String(h.quarter_ended).slice(0, 7)))));
+      app.append($("div", {class: "sub"}, "Cumulative use of IPO proceeds by quarter"), row);
+    }
 
     // Tone
     const tone = d.tone || [];

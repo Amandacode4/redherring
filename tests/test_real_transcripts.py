@@ -35,3 +35,20 @@ def test_ola_has_no_gaps():
         "Q1FY25", "Q2FY25", "Q3FY25", "Q4FY25", "Q1FY26", "Q2FY26",
         "Q3FY26", "Q4FY26", "Q1FY27", "Q2FY27",
     ]  # fmt: skip
+
+
+def test_money_trail_uses_latest_source():
+    """Regression for the stale-data bug: Ola's trail must use the Sep 2026 monitoring
+    report, not the Dec 2024 deviation statement."""
+    import datetime as dt
+
+    from redherring.ipo_money import trace_ipo_money
+
+    if not glob.glob("data/cache/ola-electric-mobility/monitoring/*.pdf"):
+        pytest.skip("monitoring reports not cached")
+    r = trace_ipo_money("OLAELEC")
+    assert r.as_of == dt.date(2026, 9, 30)
+    assert r.as_of_source == "monitoring agency report"
+    used = [p.utilised_cr for p in r.history]
+    assert used == sorted(used) and len(used) >= 8  # cumulative, one point per quarter
+    assert any(o.planned_cr is None for o in r.objects)  # object added after the IPO

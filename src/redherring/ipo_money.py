@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import re
 
 from redherring import lookup
@@ -11,14 +13,16 @@ from redherring.models import (
     IpoMoneyTrail,
     ObjectUtilisation,
     ResponseStatus,
+    UtilisationPoint,
 )
+from redherring.parsing.monitoring import MonitoringReport, parse_monitoring_report
 from redherring.parsing.utilisation import DeviationStatement, parse_deviation_statement
 from redherring.prospectus import load_prospectus
 from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
 
-PARSER_VERSION = "5"
+PARSER_VERSION = "7"
 _STOP = {
     "the",
     "and",
@@ -141,6 +145,108 @@ def load_deviation_statements(company, cache: Cache, notes: list[str], limit: in
     return out
 
 
+def load_monitoring_reports(company, cache: Cache, notes: list[str], limit: int = 16):  # noqa: ANN001
+    """IPO sections of the monitoring agency reports, newest first."""
+    docs, _ = exchange.list_exchange_documents(company, cache)
+    docs = [d for d in docs if d.doc_type == DocType.MONITORING_AGENCY_REPORT and d.url][:limit]
+    out: list[tuple[MonitoringReport, object]] = []
+    other: set[str] = set()
+    for d in docs:
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
+        try:
+            f = cache.fetch(
+                company.name, "monitoring", name, lambda u=d.url: _download(u), url=d.url
+            )
+        except SourceUnavailable as e:
+            notes.append(f"Monitoring agency report filed {d.date} not downloadable ({e}).")
+            continue
+        key = f"{name}.v{PARSER_VERSION}.json"
+        hit = cache.get(company.name, "monitoring_parsed", key)
+        if hit:
+            reports = [MonitoringReport.model_validate(r) for r in json.loads(hit.path.read_text())]
+        else:
+            try:
+                reports = parse_monitoring_report(f.path, url=d.url)
+            except Exception as e:  # noqa: BLE001 - one bad PDF must not sink the trail
+                notes.append(f"Monitoring agency report filed {d.date} unreadable ({e}).")
+                continue
+            cache.put(
+                company.name,
+                "monitoring_parsed",
+                key,
+                json.dumps([r.model_dump(mode="json") for r in reports]).encode(),
+            )
+        for r in reports:
+            if r.issue_type in ("IPO", "unknown") and r.rows:
+                if r.quarter_ended is None and d.date:
+                    r.quarter_ended = _quarter_before(d.date)
+                out.append((r, d))
+            elif r.issue_type not in ("IPO", "unknown"):
+                other.add(r.issue_type)
+    if other:
+        notes.append(
+            f"Monitoring reports also cover other fund raises ({', '.join(sorted(other))});"
+            " those are kept separate and not counted here."
+        )
+    # One report per quarter (the same report is sometimes filed twice).
+    seen: dict[dt.date, tuple[MonitoringReport, object]] = {}
+    for r, d in out:
+        seen.setdefault(r.quarter_ended, (r, d))
+    return sorted(seen.values(), key=lambda rd: rd[0].quarter_ended, reverse=True)
+
+
+def _quarter_before(d: dt.date) -> dt.date:
+    """Quarter end before a filing date (reports are filed within ~45 days)."""
+    q_end = [
+        dt.date(d.year - 1, 12, 31),
+        dt.date(d.year, 3, 31),
+        dt.date(d.year, 6, 30),
+        dt.date(d.year, 9, 30),
+        dt.date(d.year, 12, 31),
+    ]
+    return max(q for q in q_end if q < d)
+
+
+def calibrate_report(
+    r: MonitoringReport, net_proceeds_cr: float, amounts: list[float] | None = None
+) -> bool:
+    """Rescale a report to ₹ crore. Reports mix ₹ crore and ₹ million, so the scale is
+    fixed by evidence: first the scale at which most rows equal a prospectus object amount,
+    else the scale at which allocations add up to the net proceeds (reallocations keep the
+    total). Returns False if neither fits."""
+    rows = [x for x in r.rows if x.sn is not None]
+    total = sum(x.proposed_cr for x in rows)
+    if not rows:
+        return False
+    scales = (1, 0.1, 10, 0.01, 100)
+
+    def hits(k: float) -> int:
+        return sum(
+            any(abs(x.proposed_cr * k - a) <= 0.01 * a for a in (amounts or []) if a > 0)
+            for x in rows
+        )
+
+    best = max(scales, key=hits)
+    chosen = best if hits(best) > 0 else None
+    if chosen is None:
+        chosen = next(
+            (
+                k
+                for k in scales
+                if total and abs(total * k - net_proceeds_cr) <= 0.1 * net_proceeds_cr
+            ),
+            None,
+        )
+    if chosen is None:
+        return False
+    if chosen != 1:
+        for x in r.rows:
+            x.proposed_cr = round(x.proposed_cr * chosen, 4)
+            x.utilised_cr = round(x.utilised_cr * chosen, 4)
+            x.unutilised_cr = round(x.unutilised_cr * chosen, 4)
+    return True
+
+
 def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
     cache = cache or Cache()
     found = lookup.find_company(query, cache=cache)
@@ -161,92 +267,189 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
         )
         trail.notes = notes
         return trail
+    if not (data and data.objects):
+        trail.status = ResponseStatus.PARTIAL
+        trail.notes = notes + ["Objects of the issue not found in the offer document."]
+        return trail
+    objects = data.objects
+    net = objects.net_proceeds_cr or sum(i.amount_cr for i in objects.items)
 
-    statements = load_deviation_statements(company, cache, notes)
-    ipo = [(s, d) for s, d in statements if s.issue_type in ("IPO", "unknown")]
-    other = {s.issue_type for s, _ in statements if s.issue_type not in ("IPO", "unknown")}
-    if other:
-        notes.append(
-            f"Also found deviation statements for other fund raises ({', '.join(other)}); "
-            "only IPO statements are used here."
-        )
-    for s, d in ipo:
-        if s.deviation:
-            trail.deviations_reported.append(
-                f"Deviation/variation reported for quarter ended {s.quarter_ended} ({d.url})"
+    # --- monitoring agency reports (quarterly, object-wise) -----------------------------
+    mars = [
+        (r, d)
+        for r, d in load_monitoring_reports(company, cache, notes)
+        if calibrate_report(r, net, [i.amount_cr for i in objects.items])
+    ]
+    skipped_q = []
+    for r, _d in mars:
+        if sum(1 for x in r.rows if x.sn is not None) < len(objects.items):
+            skipped_q.append(str(r.quarter_ended))  # a row wasn't readable: total would be low
+            continue
+        trail.history.append(
+            UtilisationPoint(
+                quarter_ended=r.quarter_ended,
+                utilised_cr=round(sum(x.utilised_cr for x in r.rows if x.sn is not None), 2),
+                allocated_cr=round(sum(x.proposed_cr for x in r.rows if x.sn is not None), 2),
+                source_doc=f"Monitoring agency report, quarter ended {r.quarter_ended}",
+                url=r.url,
             )
-    if data and data.objects and data.objects.net_proceeds_cr:
-        for st, _ in ipo:
-            _calibrate(st, data.objects.net_proceeds_cr)
-    readable = [(s, d) for s, d in ipo if s.rows or s.total_utilised_cr is not None]
-    readable.sort(key=lambda sd: sd[0].quarter_ended or sd[1].date, reverse=True)
-    latest = readable[0] if readable else None
+        )
 
-    unreadable: list[str] = []
-    if data and data.objects:
-        pcite = data.cite(data.objects)
-        for item in data.objects.items:
+    if skipped_q:
+        notes.append(f"Utilisation history omits {', '.join(skipped_q)}: a row of that report "
+                     "couldn't be read, so its total would be understated.")
+
+    # --- Reg 32 deviation statements -------------------------------------------------------
+    statements = load_deviation_statements(company, cache, notes)
+    ipo = [(st, d) for st, d in statements if st.issue_type in ("IPO", "unknown")]
+    for st, d in ipo:
+        if st.deviation:
+            trail.deviations_reported.append(
+                f"Deviation/variation reported for quarter ended {st.quarter_ended} ({d.url})"
+            )
+        _calibrate(st, net)
+    readable = sorted(
+        ((st, d) for st, d in ipo if st.rows and st.quarter_ended),
+        key=lambda sd: sd[0].quarter_ended,
+        reverse=True,
+    )
+    have = {p.quarter_ended for p in trail.history}
+    for st, _d in readable:
+        if st.quarter_ended not in have and st.total_utilised_cr is not None:
+            trail.history.append(
+                UtilisationPoint(
+                    quarter_ended=st.quarter_ended,
+                    utilised_cr=round(st.total_utilised_cr, 2),
+                    allocated_cr=st.total_allocation_cr,
+                    source_doc=f"Statement of deviation, quarter ended {st.quarter_ended}",
+                    url=st.url,
+                )
+            )
+    trail.history.sort(key=lambda p: p.quarter_ended)
+
+    # --- use the most recent source --------------------------------------------------------
+    latest_mar = mars[0] if mars else None
+    latest_sod = readable[0] if readable else None
+    use_mar = latest_mar and (
+        not latest_sod or latest_mar[0].quarter_ended >= latest_sod[0].quarter_ended
+    )
+    pcite = data.cite(objects)
+    if use_mar:
+        r, _ = latest_mar
+        trail.as_of, trail.as_of_source = r.quarter_ended, "monitoring agency report"
+        src = Citation(
+            source_doc=f"Monitoring agency report (IPO), quarter ended {r.quarter_ended}",
+            doc_type=DocType.MONITORING_AGENCY_REPORT,
+            url=r.url,
+        )
+        numbered = sorted((x for x in r.rows if x.sn is not None), key=lambda x: x.sn)
+        for i, item in enumerate(objects.items):
+            row = _match_row(item, i, numbered)
             ou = ObjectUtilisation(
                 object=item.name, planned_cr=round(item.amount_cr, 2), citations=[pcite]
             )
-            if latest:
-                s, d = latest
-                row = _match(item.name, item.amount_cr, s.rows)
-                if (
-                    row
-                    and row.allocation_cr is not None
-                    and abs(row.allocation_cr - item.amount_cr) > 0.05 * item.amount_cr
-                    and s.deviation is False
-                ):
-                    # Says "no deviation" but our allocation differs: we misread the columns.
-                    unreadable.append(item.name)
-                    row = None
-                if row and row.utilised_cr is not None:
-                    ou.utilised_cr = round(row.utilised_cr, 2)
-                    ou.planned_by = f"utilised as of {s.quarter_ended}"
-                    if row.allocation_cr is not None:
-                        ou.deviation_cr = round(row.allocation_cr - item.amount_cr, 2)
-                    ou.citations.append(
-                        Citation(
-                            source_doc=f"Statement of deviation/variation, quarter ended "
-                            f"{s.quarter_ended}",
-                            doc_type=DocType.DEVIATION_STATEMENT,
-                            page=row.page,
-                            url=s.url,
-                        )
-                    )
+            if row:
+                numbered.remove(row)
+                ou.revised_cr = round(row.proposed_cr, 2)
+                ou.utilised_cr = round(row.utilised_cr, 2)
+                ou.deviation_cr = round(row.proposed_cr - item.amount_cr, 2)
+                ou.as_of = r.quarter_ended
+                ou.citations.append(src.model_copy(update={"page": row.page}))
             trail.objects.append(ou)
-        if unreadable:
-            notes.append(
-                f"Utilisation columns could not be read reliably for {len(unreadable)} "
-                "object(s); left blank rather than guessed."
-            )
-        if latest:
-            s, _ = latest
-            if s.total_utilised_cr is not None and data.objects.net_proceeds_cr:
-                pct = 100 * s.total_utilised_cr / data.objects.net_proceeds_cr
-                notes.append(
-                    f"As of {s.quarter_ended}, ₹{s.total_utilised_cr:,.1f} cr of "
-                    f"₹{data.objects.net_proceeds_cr:,.1f} cr net proceeds utilised "
-                    f"({pct:.0f}%)."
+        for row in numbered:  # objects in the report that the prospectus didn't have
+            trail.objects.append(
+                ObjectUtilisation(
+                    object="Added after the IPO: "
+                    + (
+                        row.label
+                        if re.search(r"[A-Za-z]{4}", row.label)
+                        else f"object no. {row.sn}"
+                    ),
+                    revised_cr=round(row.proposed_cr, 2),
+                    utilised_cr=round(row.utilised_cr, 2),
+                    as_of=r.quarter_ended,
+                    citations=[src.model_copy(update={"page": row.page})],
                 )
-            notes.append(
-                "deviation_cr = allocation in the latest statement minus the amount in "
-                "the prospectus (a non-zero value means the plan was changed)."
             )
-        else:
-            notes.append(
-                "No readable object-wise utilisation table in the IPO deviation "
-                "statements (some filers paste it as an image). Showing stated objects "
-                "only; see the monitoring agency reports."
+    elif latest_sod:
+        st, _ = latest_sod
+        trail.as_of, trail.as_of_source = st.quarter_ended, "statement of deviation (Reg 32)"
+        for item in objects.items:
+            ou = ObjectUtilisation(
+                object=item.name, planned_cr=round(item.amount_cr, 2), citations=[pcite]
             )
+            row = _match(item.name, item.amount_cr, st.rows)
+            if row and row.utilised_cr is not None:
+                ou.utilised_cr = round(row.utilised_cr, 2)
+                ou.as_of = st.quarter_ended
+                if row.allocation_cr is not None:
+                    ou.revised_cr = round(row.allocation_cr, 2)
+                    ou.deviation_cr = round(row.allocation_cr - item.amount_cr, 2)
+                ou.citations.append(
+                    Citation(
+                        source_doc="Statement of deviation/variation, quarter ended "
+                        f"{st.quarter_ended}",
+                        doc_type=DocType.DEVIATION_STATEMENT,
+                        page=row.page,
+                        url=st.url,
+                    )
+                )
+            trail.objects.append(ou)
     else:
-        notes.append("Objects of the issue not found in the offer document.")
+        trail.objects = [
+            ObjectUtilisation(object=i.name, planned_cr=round(i.amount_cr, 2), citations=[pcite])
+            for i in objects.items
+        ]
+        notes.append(
+            "No readable utilisation disclosure (monitoring agency report or deviation "
+            "statement) for the IPO; showing stated objects only."
+        )
 
+    if trail.as_of and any(o.utilised_cr is not None for o in trail.objects):
+        used = sum(o.utilised_cr or 0 for o in trail.objects)
+        if use_mar and trail.history:
+            net = trail.history[-1].allocated_cr or net  # current allocations
+        notes.insert(
+            0,
+            f"Utilisation as of {trail.as_of} (latest {trail.as_of_source}): "
+            f"₹{used:,.1f} cr of ₹{net:,.1f} cr net proceeds used ({100 * used / net:.0f}%).",
+        )
+    notes += plan_changes(trail.objects)
     if ipo and not trail.deviations_reported:
-        notes.append(f"{len(ipo)} IPO deviation statement(s) reviewed; all report no deviation.")
+        notes.append(f"{len(ipo)} IPO deviation statement(s) reviewed; none reports a deviation.")
     notes += spending_pattern(trail.objects)
     traced = any(o.utilised_cr is not None for o in trail.objects)
     trail.status = ResponseStatus.OK if traced else ResponseStatus.PARTIAL
     trail.notes = notes
     return trail
+
+
+def _match_row(item, index: int, rows: list):  # noqa: ANN001, ANN202
+    """Report row for a prospectus object: same amount first, else the same serial number
+    (reports list objects in prospectus order)."""
+    for r in rows:
+        if abs(r.proposed_cr - item.amount_cr) <= 0.01 * max(item.amount_cr, 1e-9):
+            return r
+    return next((r for r in rows if r.sn == index + 1), None)
+
+
+def plan_changes(objects: list[ObjectUtilisation]) -> list[str]:
+    """Plain-language list of allocations changed after the IPO."""
+    changed = []
+    for o in objects:
+        if o.planned_cr is None and o.revised_cr:
+            changed.append(
+                f"added '{o.object.removeprefix('Added after the IPO: ')}' "
+                f"(₹{o.revised_cr:,.1f} cr)"
+            )
+        elif o.deviation_cr and abs(o.deviation_cr) >= max(5.0, 0.05 * (o.planned_cr or 0)):
+            # (small changes, e.g. GCP topped up from issue-expense savings, are routine)
+            changed.append(f"'{o.object[:60]}' ₹{o.planned_cr:,.1f} → ₹{o.revised_cr:,.1f} cr")
+    if not changed:
+        return []
+    return [
+        "Worth checking: the use of IPO money was changed after listing: "
+        + "; ".join(changed)
+        + ". Changes like this need shareholder approval; see the "
+        "monitoring agency report and AGM/postal-ballot notices."
+    ]

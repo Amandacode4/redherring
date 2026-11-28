@@ -127,5 +127,8 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
             key=lambda t: (t.quarter[-2:], t.quarter[1]),
         ),
         ipo_objects=money.objects,
+        ipo_as_of=money.as_of,
+        ipo_as_of_source=money.as_of_source,
+        ipo_history=money.history,
         tone=tone.quarters,
     )
