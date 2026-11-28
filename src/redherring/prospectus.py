@@ -33,7 +33,8 @@ def choose_document(docs: list[Document], listing_date: dt.date | None = None) -
     """Best offer document. With a listing date, only filings from the 2 years before listing
     count, so an older abandoned IPO attempt by the same company is never picked."""
     if listing_date:
-        lo, hi = listing_date - dt.timedelta(days=730), listing_date + dt.timedelta(days=15)
+        # SEBI sometimes posts the final prospectus weeks after listing.
+        lo, hi = listing_date - dt.timedelta(days=730), listing_date + dt.timedelta(days=60)
         docs = [d for d in docs if d.date is None or lo <= d.date <= hi]
     for t in _PREFERENCE:
         main = [

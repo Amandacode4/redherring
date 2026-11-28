@@ -93,3 +93,9 @@ def test_choose_document_ignores_old_ipo_attempts():
     ]
     assert choose_document(docs, dt.date(2023, 9, 27)).date == dt.date(2023, 7, 1)
     assert choose_document(docs[:1], dt.date(2023, 9, 27)) is None
+
+
+def test_title_matches_reversed_order():
+    assert lookup.title_matches(
+        "Bajaj Housing Finance Limited", "Prospectus - Bajaj Housing Finance Limited"
+    )

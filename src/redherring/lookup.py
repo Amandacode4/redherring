@@ -27,6 +27,23 @@ def _cap_per_type(docs: list[Document]) -> tuple[list[Document], list[str]]:
     return kept, notes
 
 
+_DOC_WORDS = {
+    "prospectus",
+    "rhp",
+    "drhp",
+    "udrhp",
+    "addendum",
+    "corrigendum",
+    "corigendum",
+    "red",
+    "herring",
+    "draft",
+    "updated",
+    "to",
+    "final",
+    "offer",
+    "document",
+}
 _SUFFIXES = {"limited", "ltd", "private", "pvt", "india", "the", "and", "of"}
 
 
@@ -40,7 +57,8 @@ def title_matches(company_name: str, title: str) -> bool:
     """Does a SEBI filing title refer to this company? Tolerates punctuation and small typos
     ('Kalamandi' vs 'Kalamandir') by comparing 5-letter prefixes of the name's words."""
     want = name_words(company_name)
-    have = {w[:5] for w in name_words(title.split(" - ")[0].split(" – ")[0])}
+    # Titles come as "X Limited - RHP" and also "Prospectus - X Limited": drop doc-type words.
+    have = {w[:5] for w in name_words(title) if w not in _DOC_WORDS}
     if not want:
         return False
     hits = sum(1 for w in want if w[:5] in have)
@@ -71,7 +89,7 @@ def _sebi_documents(
 
     try:
         fetched = cache.fetch(
-            company.name, "sebi_search", "filings.v4.json", _download,
+            company.name, "sebi_search", "filings.v5.json", _download,
             url=sebi.BASE, max_age=SEBI_SEARCH_MAX_AGE,
         )  # fmt: skip
     except SourceUnavailable as e:
