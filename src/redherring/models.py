@@ -28,6 +28,7 @@ class DocType(StrEnum):
     PLEDGE_DISCLOSURE = "pledge_disclosure"
     MONITORING_AGENCY_REPORT = "monitoring_agency_report"
     DEVIATION_STATEMENT = "deviation_statement"
+    INSIDER_DISCLOSURE = "insider_disclosure"  # SAST / PIT disclosures by promoters, insiders
 
 
 class ResponseStatus(StrEnum):

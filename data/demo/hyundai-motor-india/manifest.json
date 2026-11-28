@@ -1,0 +1,36 @@
+{
+  "company": {
+    "name": "Hyundai Motor India Limited",
+    "nse_symbol": "HYUNDAI",
+    "isin": "INE0V6F01027",
+    "listing_date": "2024-10-22"
+  },
+  "aliases": [
+    "hyundai",
+    "hyundai india"
+  ],
+  "documents": [
+    {
+      "doc_type": "prospectus",
+      "title": "Hyundai Motor India Limited - Prospectus",
+      "date": "2024-10-18",
+      "url": "https://www.sebi.gov.in/filings/public-issues/oct-2024/hyundai-motor-india-limited-prospectus_87741.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Hyundai Motor India Limited - RHP",
+      "date": "2024-10-14",
+      "url": "https://www.sebi.gov.in/filings/public-issues/oct-2024/hyundai-motor-india-limited-rhp_87531.html"
+    },
+    {
+      "doc_type": "drhp",
+      "title": "Hyundai Motor India Limited - DRHP",
+      "date": "2024-06-18",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2024/hyundai-motor-india-limited-drhp_84186.html"
+    }
+  ],
+  "notes": [
+    "MNC subsidiary, IPO Oct 2024. Chosen because the issue was an offer for sale by the parent (OFS red flag). Hypothesis to verify, not a finding.",
+    "SEBI filings snapshotted 2026-11-28. Exchange filings come live from NSE announcements (cached daily); this manifest is the offline fallback for SEBI documents."
+  ]
+}

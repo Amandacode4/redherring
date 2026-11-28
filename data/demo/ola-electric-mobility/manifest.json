@@ -1,0 +1,36 @@
+{
+  "company": {
+    "name": "Ola Electric Mobility Limited",
+    "nse_symbol": "OLAELEC",
+    "isin": "INE0LXG01040",
+    "listing_date": "2024-08-09"
+  },
+  "aliases": [
+    "ola electric",
+    "ola"
+  ],
+  "documents": [
+    {
+      "doc_type": "prospectus",
+      "title": "Ola Electric Mobility Limited - Prospectus",
+      "date": "2024-08-06",
+      "url": "https://www.sebi.gov.in/filings/public-issues/aug-2024/ola-electric-mobility-limited-prospectus_86239.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ola Electric Mobility Limited - RHP",
+      "date": "2024-07-26",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jul-2024/ola-electric-mobility-limited-rhp_86238.html"
+    },
+    {
+      "doc_type": "drhp",
+      "title": "Ola Electric Mobility Limited - DRHP",
+      "date": "2023-12-26",
+      "url": "https://www.sebi.gov.in/filings/public-issues/dec-2023/ola-electric-mobility-limited-drhp_80215.html"
+    }
+  ],
+  "notes": [
+    "Loss-making EV maker, IPO Aug 2024. Chosen to test promises vs delivery and promoter pledging (say_vs_do). Hypothesis to verify, not a finding.",
+    "SEBI filings snapshotted 2026-11-28. Exchange filings come live from NSE announcements (cached daily); this manifest is the offline fallback for SEBI documents."
+  ]
+}

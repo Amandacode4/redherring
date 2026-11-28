@@ -3,10 +3,13 @@
 Status of sources (verified 2026-11-28):
 - NSE equity master CSV (archives host) is reachable with a normal User-Agent. We use it
   to resolve names/symbols, cached for a day.
-- NSE JSON API (www.nseindia.com/api/...) and BSE API (api.bseindia.com) are behind
-  Akamai bot protection and reject scripted clients (403 / redirect loop). We try once,
-  and on failure fall back to the curated demo manifest and cached files. We do not try
-  to defeat the bot protection.
+- NSE announcements API (www.nseindia.com/api/corporate-announcements) answers httpx
+  after a plain GET of the homepage sets cookies (curl without cookies gets 403). It
+  returns ~2 years of announcements as a JSON list; fields used: `desc` (NSE category),
+  `attchmntText`, `attchmntFile` (PDF URL), `an_dt` ("24-Nov-2026 12:37:35").
+  Responses are cached for a day; when NSE refuses us we fall back to the cached copy,
+  then to the curated demo manifest. We do not try to defeat bot protection.
+- BSE API (api.bseindia.com) rejects scripted clients (Akamai 403). Not used for now.
 - Attachments themselves are on nsearchives.nseindia.com / bseindia.com/xml-data and can
   often be downloaded directly once you have the URL (e.g. from a user or the manifest).
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import json
 import re
 from difflib import SequenceMatcher
 
@@ -26,21 +30,36 @@ from redherring.sources.http import SourceUnavailable, new_client, request
 NSE_EQUITY_LIST = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 NSE_ANNOUNCEMENTS = "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol={}"
 
-_CLASSIFIERS: list[tuple[re.Pattern[str], DocType]] = [
-    (re.compile(r"transcript|earnings call|conference call", re.I), DocType.CONCALL_TRANSCRIPT),
-    (re.compile(r"investor presentation|analyst.*presentat", re.I), DocType.INVESTOR_PRESENTATION),
-    (re.compile(r"shareholding pattern", re.I), DocType.SHAREHOLDING_PATTERN),
-    (re.compile(r"pledge|encumbrance|regulation 31", re.I), DocType.PLEDGE_DISCLOSURE),
-    (re.compile(r"monitoring agency", re.I), DocType.MONITORING_AGENCY_REPORT),
-    (re.compile(r"deviation|variation|regulation 32", re.I), DocType.DEVIATION_STATEMENT),
-    (re.compile(r"financial results|outcome of board meeting", re.I), DocType.QUARTERLY_RESULTS),
-]
+# Not documents we analyse: meeting schedules, audio links, newspaper copies, etc.
+_SKIP = re.compile(r"schedule|intimation|audio|recording|newspaper|trading window", re.I)
+_PLEDGE = re.compile(r"\bpledg|creation of encumbrance|invocation|release of encumbrance", re.I)
 
 
-def classify_announcement(text: str) -> DocType | None:
-    for rx, doc_type in _CLASSIFIERS:
-        if rx.search(text):
-            return doc_type
+def classify_announcement(desc: str, text: str = "") -> DocType | None:
+    """Map an NSE announcement (category `desc` + `attchmntText`) to a DocType, or None."""
+    both = f"{desc} {text}"
+    if desc.lower().startswith("copy of newspaper"):
+        return None
+    if re.search(r"transcript", both, re.I):
+        return DocType.CONCALL_TRANSCRIPT
+    if _PLEDGE.search(both):
+        return DocType.PLEDGE_DISCLOSURE
+    if re.search(r"takeover regulations|insider trading|regulation 7\(2\)", both, re.I):
+        return DocType.INSIDER_DISCLOSURE
+    if re.search(r"monitoring agency", both, re.I):
+        return DocType.MONITORING_AGENCY_REPORT
+    if re.search(r"deviation|variation|reg(?:ulation|\.)\s*32", both, re.I):
+        return DocType.DEVIATION_STATEMENT
+    if _SKIP.search(text):
+        return None
+    if re.search(r"investor presentation", both, re.I):
+        return DocType.INVESTOR_PRESENTATION
+    if re.search(r"shareholding pattern", both, re.I):
+        return DocType.SHAREHOLDING_PATTERN
+    if re.search(r"financial result", both, re.I) and re.search(
+        r"outcome of board meeting|financial result", desc, re.I
+    ):
+        return DocType.QUARTERLY_RESULTS
     return None
 
 
@@ -121,41 +140,56 @@ def find_demo_manifest(company: Company | str) -> DemoManifest | None:
 # --- announcements --------------------------------------------------------------------
 
 
-def fetch_nse_announcements(symbol: str) -> list[Document]:
-    """Try NSE's announcements API. Expected to raise SourceUnavailable from scripts.
-
-    UNVERIFIED FORMAT: we could not get a response to inspect (Akamai). Field names below
-    ('desc', 'attchmntText', 'attchmntFile', 'an_dt') follow what NSE's website JS reads
-    and must be checked against a real response before we rely on them.
-    """
-    url = NSE_ANNOUNCEMENTS.format(symbol)
-    with new_client(headers={"Accept": "application/json"}) as client:
-        request(client, "GET", "https://www.nseindia.com/")  # cookie bootstrap
-        resp = request(client, "GET", url, headers={"Referer": "https://www.nseindia.com/"})
-    try:
-        rows = resp.json()
-    except ValueError as e:
-        raise SourceUnavailable(f"NSE announcements for {symbol} were not JSON") from e
+def parse_nse_announcements(rows: list[dict]) -> list[Document]:
+    """Turn NSE announcement JSON rows into Documents we care about, newest first."""
     docs = []
-    for r in rows if isinstance(rows, list) else []:
-        text = f"{r.get('desc', '')} {r.get('attchmntText', '')}"
-        doc_type = classify_announcement(text)
+    for r in rows:
+        desc, text = r.get("desc") or "", r.get("attchmntText") or ""
+        doc_type = classify_announcement(desc, text)
         if doc_type is None:
             continue
-        date = None
-        if r.get("an_dt"):
-            try:
-                date = dt.datetime.strptime(r["an_dt"][:11], "%d-%b-%Y").date()
-            except ValueError:
-                date = None
-        docs.append(
-            Document(doc_type=doc_type, title=text.strip()[:200], date=date,
-                     url=r.get("attchmntFile"))
-        )  # fmt: skip
-    return docs
+        try:
+            date = dt.datetime.strptime(r["an_dt"][:11], "%d-%b-%Y").date()
+        except (KeyError, TypeError, ValueError):
+            date = None
+        title = (
+            re.sub(
+                r"^.*? has (?:informed|submitted to) the Exchange (?:about|regarding) ", "", text
+            ).strip(" '.")
+            or desc
+        )
+        docs.append(Document(doc_type=doc_type, title=title[:200], date=date,
+                             url=r.get("attchmntFile") or None))  # fmt: skip
+    return sorted(docs, key=lambda d: d.date or dt.date.min, reverse=True)
 
 
-def list_exchange_documents(company: Company) -> tuple[list[Document], list[str]]:
+def fetch_nse_announcements(
+    symbol: str, cache: Cache | None = None
+) -> tuple[list[Document], str | None]:
+    """NSE announcements for `symbol`, cached daily. Returns (documents, degradation note)."""
+    cache = cache or Cache()
+    url = NSE_ANNOUNCEMENTS.format(symbol)
+
+    def _download() -> bytes:
+        with new_client(headers={"Accept": "application/json"}) as client:
+            request(client, "GET", "https://www.nseindia.com/")  # cookie bootstrap
+            resp = request(client, "GET", url, headers={"Referer": "https://www.nseindia.com/"})
+        try:
+            rows = resp.json()
+        except ValueError as e:
+            raise SourceUnavailable(f"NSE announcements for {symbol} were not JSON") from e
+        if not isinstance(rows, list):
+            raise SourceUnavailable(f"NSE announcements for {symbol}: unexpected shape")
+        return json.dumps(rows).encode()
+
+    fetched = cache.fetch(symbol, "nse_announcements", "announcements.json", _download,
+                          url=url, max_age=dt.timedelta(days=1))  # fmt: skip
+    return parse_nse_announcements(json.loads(fetched.path.read_text())), fetched.note
+
+
+def list_exchange_documents(
+    company: Company, cache: Cache | None = None
+) -> tuple[list[Document], list[str]]:
     """Exchange filings for a company: live if possible, else the curated demo set.
 
     Returns (documents, notes). Notes explain any fallback so the tool can say so.
@@ -163,7 +197,8 @@ def list_exchange_documents(company: Company) -> tuple[list[Document], list[str]
     notes: list[str] = []
     if company.nse_symbol:
         try:
-            return fetch_nse_announcements(company.nse_symbol), notes
+            docs, note = fetch_nse_announcements(company.nse_symbol, cache)
+            return docs, [note] if note else []
         except SourceUnavailable as e:
             notes.append(f"NSE announcements unavailable ({e}).")
     manifest = find_demo_manifest(company)

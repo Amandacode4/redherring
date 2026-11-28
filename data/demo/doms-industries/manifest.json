@@ -1,0 +1,36 @@
+{
+  "company": {
+    "name": "DOMS Industries Limited",
+    "nse_symbol": "DOMS",
+    "isin": "INE321T01012",
+    "listing_date": "2023-12-20"
+  },
+  "aliases": [
+    "doms",
+    "doms industries"
+  ],
+  "documents": [
+    {
+      "doc_type": "prospectus",
+      "title": "DOMS Industries Limited - Prospectus",
+      "date": "2023-12-20",
+      "url": "https://www.sebi.gov.in/filings/public-issues/dec-2023/doms-industries-limited-prospectus_80116.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "DOMS Industries Limited - RHP",
+      "date": "2023-12-04",
+      "url": "https://www.sebi.gov.in/filings/public-issues/dec-2023/doms-industries-limited-rhp_79543.html"
+    },
+    {
+      "doc_type": "drhp",
+      "title": "DOMS Industries Limited - DRHP",
+      "date": "2023-08-23",
+      "url": "https://www.sebi.gov.in/filings/public-issues/aug-2023/doms-industries-limited-drhp_75772.html"
+    }
+  ],
+  "notes": [
+    "Profitable stationery maker, IPO Dec 2023. Chosen as a likely clean control. Hypothesis to verify, not a finding.",
+    "SEBI filings snapshotted 2026-11-28. Exchange filings come live from NSE announcements (cached daily); this manifest is the offline fallback for SEBI documents."
+  ]
+}

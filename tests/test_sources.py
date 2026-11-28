@@ -120,18 +120,45 @@ def test_match_companies_no_match(companies):
 
 
 @pytest.mark.parametrize(
-    "text,doc_type",
+    "desc,text,doc_type",
     [
-        ("Transcript of Earnings Call for Q2FY25", DocType.CONCALL_TRANSCRIPT),
-        ("Investor Presentation", DocType.INVESTOR_PRESENTATION),
-        ("Disclosure under Regulation 31 - pledge of shares", DocType.PLEDGE_DISCLOSURE),
-        ("Monitoring Agency Report for quarter ended Sep 2025", DocType.MONITORING_AGENCY_REPORT),
-        ("Statement of Deviation or Variation", DocType.DEVIATION_STATEMENT),
-        ("Change in Directors", None),
+        ("Analysts/Institutional Investor Meet/Con. Call Updates",
+         "X Limited has informed the Exchange about Transcript", DocType.CONCALL_TRANSCRIPT),
+        ("Analysts/Institutional Investor Meet/Con. Call Updates",
+         "X has informed the Exchange about schedule of Earnings Conference Call-Q2", None),
+        ("Analysts/Institutional Investor Meet/Con. Call Updates",
+         "X has informed the Exchange about Audio Recording", None),
+        ("Investor Presentation", "X has informed the Exchange about Investor Presentation",
+         DocType.INVESTOR_PRESENTATION),
+        ("Updates", "X regarding 'Company announcement on pledge of shares by Promoter'.",
+         DocType.PLEDGE_DISCLOSURE),
+        ("Disclosure under SEBI Takeover Regulations", "Regulation 31(4) of the SEBI (SAST)",
+         DocType.INSIDER_DISCLOSURE),
+        ("Monitoring Agency Report", "Monitoring Agency Report for quarter ended Sep 2025",
+         DocType.MONITORING_AGENCY_REPORT),
+        ("Statement of deviation(s) or variation(s) under Reg. 32", "",
+         DocType.DEVIATION_STATEMENT),
+        ("Outcome of Board Meeting", "X has submitted the unaudited financial results",
+         DocType.QUARTERLY_RESULTS),
+        ("Copy of Newspaper Publication", "Newspaper ads for the Financial Results", None),
+        ("Resignation", "Change in Directors", None),
     ],
-)
-def test_classify_announcement(text, doc_type):
-    assert exchange.classify_announcement(text) == doc_type
+)  # fmt: skip
+def test_classify_announcement(desc, text, doc_type):
+    assert exchange.classify_announcement(desc, text) == doc_type
+
+
+def test_parse_real_nse_announcements():
+    import json
+
+    rows = json.loads((FIX / "nse/announcements_ideaforge.json").read_text())
+    docs = exchange.parse_nse_announcements(rows)
+    transcripts = [d for d in docs if d.doc_type == DocType.CONCALL_TRANSCRIPT]
+    assert len(transcripts) == 3
+    assert all(d.url.endswith(".pdf") for d in transcripts)
+    assert transcripts[0].title == "Transcript"
+    assert docs == sorted(docs, key=lambda d: d.date, reverse=True)
+    assert not any("schedule" in d.title.lower() for d in docs)
 
 
 def test_list_exchange_documents_falls_back_to_manifest(tmp_path, monkeypatch):
@@ -147,7 +174,7 @@ def test_list_exchange_documents_falls_back_to_manifest(tmp_path, monkeypatch):
         exchange, "load_demo_manifests", lambda: cache_mod.load_demo_manifests(tmp_path)
     )
 
-    def blocked(symbol):
+    def blocked(symbol, cache=None):
         raise SourceUnavailable("Akamai 403")
 
     monkeypatch.setattr(exchange, "fetch_nse_announcements", blocked)

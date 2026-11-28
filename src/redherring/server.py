@@ -11,6 +11,7 @@ from typing import TypeVar
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from redherring import lookup
 from redherring.models import (
     FindCompanyResult,
     IpoMoneyTrail,
@@ -53,8 +54,9 @@ def find_company(query: str) -> FindCompanyResult:
 
     Returns the canonical company record and the documents RedHerring can analyse
     (prospectus, concall transcripts, shareholding, pledge and utilisation filings).
+    `notes` explains any source that was unavailable and what was used instead.
     """
-    return _stub(FindCompanyResult)
+    return lookup.find_company(query)
 
 
 @mcp.tool(annotations=READ_ONLY)

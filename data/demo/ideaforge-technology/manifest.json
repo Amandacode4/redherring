@@ -1,0 +1,60 @@
+{
+  "company": {
+    "name": "Ideaforge Technology Limited",
+    "nse_symbol": "IDEAFORGE",
+    "isin": "INE349Y01013",
+    "listing_date": "2023-07-07"
+  },
+  "aliases": [
+    "ideaforge",
+    "idea forge"
+  ],
+  "documents": [
+    {
+      "doc_type": "prospectus",
+      "title": "Ideaforge Technology Limited - Prospectus",
+      "date": "2023-07-04",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jul-2023/ideaforge-technology-limited-prospectus_73437.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ideaforge Technology Limited - Corigendum to RHP",
+      "date": "2023-06-30",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2023/ideaforge-technology-limited-corigendum-to-rhp_73334.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ideaforge Technology Limited - Corigendum to RHP",
+      "date": "2023-06-28",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2023/ideaforge-technology-limited-corigendum-to-rhp_73211.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ideaforge Technology Limited - Addendum to RHP",
+      "date": "2023-06-26",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2023/ideaforge-technology-limited-addendum-to-rhp_73075.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ideaforge Technology Limited - Addendum to RHP",
+      "date": "2023-06-23",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2023/ideaforge-technology-limited-addendum-to-rhp_72990.html"
+    },
+    {
+      "doc_type": "rhp",
+      "title": "Ideaforge Technology Limited - RHP",
+      "date": "2023-06-19",
+      "url": "https://www.sebi.gov.in/filings/public-issues/jun-2023/ideaforge-technology-limited-rhp_72859.html"
+    },
+    {
+      "doc_type": "drhp",
+      "title": "Ideaforge Technology Limited - DRHP",
+      "date": "2023-02-16",
+      "url": "https://www.sebi.gov.in/filings/public-issues/feb-2023/ideaforge-technology-limited-drhp_68081.html"
+    }
+  ],
+  "notes": [
+    "Drone/defence small-cap, IPO Jul 2023. Chosen to test the pre-IPO growth jump check and guidance tracking. Hypothesis to verify, not a finding.",
+    "SEBI filings snapshotted 2026-11-28. Exchange filings come live from NSE announcements (cached daily); this manifest is the offline fallback for SEBI documents."
+  ]
+}
