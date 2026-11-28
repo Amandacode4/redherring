@@ -145,7 +145,12 @@ def run(n: int = 30, today: dt.date | None = None) -> dict:
         if data is None:
             row["excluded"] = "no SEBI offer document (not an IPO, or not found)"
         elif data.offer_price is None:
-            row["excluded"] = "final offer price not found in document"
+            row["excluded"] = (
+                f"final offer price not in {doc.title if doc else 'document'} "
+                "(SEBI has no final prospectus posted; the RHP shows a price band only)"
+                if data.doc_type != "prospectus"
+                else "final offer price not found in document"
+            )
         elif c.nse_symbol not in prices:
             row["excluded"] = "no current price (suspended or delisted?)"
         elif ca := _corporate_action(c.nse_symbol, cache):

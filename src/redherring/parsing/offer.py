@@ -468,9 +468,17 @@ def concentration(pdf: ParsedPdf, sections: dict[str, Section]) -> list[Concentr
 
 # --- offer price ----------------------------------------------------------------------
 
-_PRICE = re.compile(r"(?i)at a price of\s*₹\s*(\d[\d,]*(?:\.\d+)?)")
-_PREMIUM = re.compile(r"(?i)including a (?:share )?premium of\s*₹\s*(\d[\d,]*(?:\.\d+)?)")
-_FACE = re.compile(r"(?i)face value of\s*₹\s*(\d+(?:\.\d+)?)\s*each")
+_CUR = r"(?:₹|rs\.?|inr)\s*"
+_PRICE = re.compile(r"(?i)at a price of\s*" + _CUR + r"(\d[\d,]*(?:\.\d+)?)")
+_PREMIUM = re.compile(r"(?i)including a (?:share )?premium of\s*" + _CUR + r"(\d[\d,]*(?:\.\d+)?)")
+_FACE = re.compile(r"(?i)face value of\s*" + _CUR + r"(\d+(?:\.\d+)?)\s*each")
+# Definitions section: "Offer Price ₹ 790 per Equity Share, being the final price ..." or
+# "The final price, in this case being ₹ 1,960 per Equity Share".
+_DEFINED = re.compile(
+    r"(?i)(?:offer price|final price)[^.]{0,60}?(?:being\s*)?"
+    + _CUR
+    + r"(\d[\d,]*(?:\.\d+)?)\s*(?:per equity share|,?\s*being the final price)"
+)
 
 
 def offer_price(pdf: ParsedPdf) -> float | None:
@@ -490,4 +498,9 @@ def offer_price(pdf: ParsedPdf) -> float | None:
         implied = premium + face
         if price is None or abs(price - implied) > 0.01:
             return implied  # the cover price picked up a footnote mark; premium + FV is exact
+    if price is None:
+        # Cover may be a scanned image: use the defined term in the first ~30 pages.
+        text = _WS.sub(" ", pdf.text_range(1, min(30, pdf.page_count)))
+        if m := _DEFINED.search(text):
+            price = _num(m[1])
     return price

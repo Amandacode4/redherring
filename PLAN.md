@@ -15,32 +15,32 @@ Tick items as they're done. Each phase ends with something that works end to end
   RHPs are 7–30 MB, so they stay in `data/cache/`, not `data/demo/`.
 
 ## Phase 2 — Prospectus scanner (Nov 30–Dec 1)
-- [ ] `parsing/financials.py`: pull 3-year P&L, cash flow, balance sheet from the DRHP
-- [ ] Implement the 8 red-flag checks in `analysis/red_flags.py`, each with tests
-- [ ] `scan_prospectus` returns flags with severity + page citations
+- [x] `parsing/financials.py`: pull 3-year P&L, cash flow, balance sheet from the DRHP
+- [x] Implement the 8 red-flag checks in `analysis/red_flags.py`, each with tests
+- [x] `scan_prospectus` returns flags with severity + page citations
 - **Done when:** running it in Claude on a demo company gives a cited red-flag list you'd trust
 
 ## Phase 3 — Promises + tone (Dec 2–3)
-- [ ] Transcript fetch + parse for the last 8 quarters
-- [ ] `extract_promises`: structured promise ledger (metric, target, deadline, quarter, cite)
-- [ ] `check_promises`: match promises to later results → kept / missed / dropped / pending
-- [ ] `tone_drift`: hedging-phrase score per quarter + example phrases
+- [x] Transcript fetch + parse for the last 8 quarters
+- [x] `extract_promises`: structured promise ledger (metric, target, deadline, quarter, cite)
+- [x] `check_promises`: match promises to later results → kept / missed / dropped / pending
+- [x] `tone_drift`: hedging-phrase score per quarter + example phrases
 - **Done when:** a demo company shows a believable promise timeline
 
 ## Phase 4 — Say vs Do (Dec 4)
-- [ ] Fetch promoter shareholding + pledge disclosures by quarter
-- [ ] Align with concall dates; flag bullish talk near insider selling/pledging
+- [x] Fetch promoter shareholding + pledge disclosures by quarter
+- [x] Align with concall dates; flag bullish talk near insider selling/pledging
 - **Done when:** at least one demo company shows a real, cited contradiction (or a clean "none found")
 
 ## Phase 5 — IPO money trail + report card (Dec 5)
-- [ ] Parse "Objects of the Issue" from the prospectus
-- [ ] Parse later utilisation / deviation disclosures
-- [ ] `trace_ipo_money` + `company_report_card` with both scores
+- [x] Parse "Objects of the Issue" from the prospectus
+- [x] Parse later utilisation / deviation disclosures
+- [x] `trace_ipo_money` + `company_report_card` with both scores
 - **Done when:** the report card works for all 4 demo companies
 
 ## Phase 6 — Visual report card (Dec 6–7)
-- [ ] Check the current MCP Apps (interactive UI) spec and Claude support before starting
-- [ ] Risk gauge, promise timeline (kept/missed/dropped colours), IPO money bar
+- [x] Check the current MCP Apps (interactive UI) spec and Claude support before starting
+- [x] Risk gauge, promise timeline (kept/missed/dropped colours), IPO money bar
 - **Done when:** the card renders inside Claude for a demo company
 
 ## Phase 7 — Backtest (Dec 8)
@@ -49,7 +49,7 @@ Tick items as they're done. Each phase ends with something that works end to end
 - [ ] Report honestly, including where it's wrong
 
 ## Phase 8 — Hosting (Dec 9)
-- [ ] Remote HTTP transport, deploy (Render / Fly / Railway free tier)
+- [x] Remote HTTP transport + Dockerfile/render.yaml (deploy itself needs Aman's account)
 - [ ] Connect to Claude by URL as a custom connector and retest everything
 
 ## Phase 9 — Ship (Dec 10–11)

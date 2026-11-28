@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 
 from redherring.models import Company, Document, FindCompanyResult, ResponseStatus
 from redherring.sources import exchange, sebi
@@ -26,18 +27,51 @@ def _cap_per_type(docs: list[Document]) -> tuple[list[Document], list[str]]:
     return kept, notes
 
 
+_SUFFIXES = {"limited", "ltd", "private", "pvt", "india", "the", "and", "of"}
+
+
+def name_words(name: str) -> list[str]:
+    """Significant lowercase words of a company name ('Sai Silks (Kalamandir) Limited' ->
+    ['sai', 'silks', 'kalamandir'])."""
+    return [w for w in re.findall(r"[a-z0-9]+", name.lower()) if w not in _SUFFIXES]
+
+
+def title_matches(company_name: str, title: str) -> bool:
+    """Does a SEBI filing title refer to this company? Tolerates punctuation and small typos
+    ('Kalamandi' vs 'Kalamandir') by comparing 5-letter prefixes of the name's words."""
+    want = name_words(company_name)
+    have = {w[:5] for w in name_words(title.split(" - ")[0].split(" – ")[0])}
+    if not want:
+        return False
+    hits = sum(1 for w in want if w[:5] in have)
+    return want[0][:5] in have and hits >= max(1, round(0.75 * len(want)))
+
+
 def _sebi_documents(
     company: Company, manifest: DemoManifest | None, cache: Cache
 ) -> tuple[list[Document], list[str]]:
-    query = company.name.replace("Limited", "").replace("LIMITED", "").strip()
+    # SEBI's search is a substring match on the title. Try the full name first (precise),
+    # then the first word(s) as written, since SEBI titles vary in punctuation and typos.
+    raw = company.name.split()
+    full = company.name.replace("Limited", "").replace("LIMITED", "").strip()
+    short = (
+        " ".join(raw[:2]) if len(raw) > 2 and re.fullmatch(r"[A-Za-z0-9.'-]+", raw[1]) else raw[0]
+    )
 
     def _download() -> bytes:
-        filings = [f for f in sebi.search_filings(query) if query.lower() in f.title.lower()]
+        found: dict[str, sebi.SebiFiling] = {}
+        for q in dict.fromkeys([full, short]):
+            for f in sebi.search_filings(q):
+                if title_matches(company.name, f.title):
+                    found.setdefault(f.detail_url, f)
+            if any(f.doc_type == "prospectus" for f in found.values()):
+                break  # the precise query already found the final prospectus
+        filings = sorted(found.values(), key=lambda f: f.date, reverse=True)
         return json.dumps([f.model_dump(mode="json") for f in filings]).encode()
 
     try:
         fetched = cache.fetch(
-            company.name, "sebi_search", "filings.json", _download,
+            company.name, "sebi_search", "filings.v4.json", _download,
             url=sebi.BASE, max_age=SEBI_SEARCH_MAX_AGE,
         )  # fmt: skip
     except SourceUnavailable as e:

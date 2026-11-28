@@ -65,3 +65,31 @@ def test_live_sebi_result_is_cached(offline, monkeypatch):
         r = lookup.find_company("SWIGGY", cache=offline)
     assert [d.title for d in r.documents] == ["Swiggy Limited - RHP"]
     assert calls == ["Swiggy"]  # second call served from cache
+
+
+@pytest.mark.parametrize(
+    "name,title,ok",
+    [
+        ("Sai Silks (Kalamandir) Limited", "Sai Silks (Kalamandi) Limited – Prospectus", True),
+        ("Ecos (India) Mobility & Hospitality Limited",
+         "ECOS India Mobility and Hospitality Limited - RHP", True),
+        ("Ola Electric Mobility Limited", "Olatech Solutions Limited - DRHP", False),
+        ("Tata Technologies Limited", "Tata Motors Limited - Prospectus", False),
+    ],
+)  # fmt: skip
+def test_title_matches(name, title, ok):
+    assert lookup.title_matches(name, title) is ok
+
+
+def test_choose_document_ignores_old_ipo_attempts():
+    import datetime as dt
+
+    from redherring.models import Document
+    from redherring.prospectus import choose_document
+
+    docs = [
+        Document(doc_type=DocType.RHP, title="X Limited", date=dt.date(2013, 2, 7)),
+        Document(doc_type=DocType.DRHP, title="X Limited - DRHP", date=dt.date(2023, 7, 1)),
+    ]
+    assert choose_document(docs, dt.date(2023, 9, 27)).date == dt.date(2023, 7, 1)
+    assert choose_document(docs[:1], dt.date(2023, 9, 27)) is None

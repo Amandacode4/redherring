@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -22,13 +23,18 @@ from redherring.sources import sebi
 from redherring.sources.cache import Cache, user_file
 from redherring.sources.http import SourceUnavailable
 
-PARSER_VERSION = "4"  # bump to invalidate cached parses after parser changes
+PARSER_VERSION = "5"  # bump to invalidate cached parses after parser changes
 
 # The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
 _PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]
 
 
-def choose_document(docs: list[Document]) -> Document | None:
+def choose_document(docs: list[Document], listing_date: dt.date | None = None) -> Document | None:
+    """Best offer document. With a listing date, only filings from the 2 years before listing
+    count, so an older abandoned IPO attempt by the same company is never picked."""
+    if listing_date:
+        lo, hi = listing_date - dt.timedelta(days=730), listing_date + dt.timedelta(days=15)
+        docs = [d for d in docs if d.date is None or lo <= d.date <= hi]
     for t in _PREFERENCE:
         main = [
             d
@@ -97,7 +103,7 @@ def load_prospectus(
         doc.doc_type = data.doc_type
         return data, doc, [f.note or ""] + n
 
-    doc = choose_document(documents)
+    doc = choose_document(documents, company.listing_date if company else None)
     if doc is None:
         return (
             None,
