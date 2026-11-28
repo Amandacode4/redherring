@@ -6,6 +6,9 @@ Tools are thin wrappers; real logic lives in sources/, parsing/ and analysis/.
 
 from __future__ import annotations
 
+from importlib.resources import files
+
+from mcp.server.apps import Apps
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
@@ -29,13 +32,22 @@ and where IPO money went. Start with `find_company`. Every finding carries a cit
 quote it. Numbers come from deterministic code. Never turn findings into buy/sell advice.
 """
 
-mcp = MCPServer(name="redherring", instructions=INSTRUCTIONS, version="0.1.0")
-
 # All tools only read public filings.
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
 
+# MCP Apps: company_report_card is bound to an interactive card rendered by the host.
+# Clients without Apps support still get the full structured result (graceful fallback).
+REPORT_CARD_URI = "ui://redherring/report-card.html"
+apps = Apps()
+apps.add_html_resource(
+    REPORT_CARD_URI,
+    files("redherring.ui").joinpath("report_card.html").read_text(encoding="utf-8"),
+    name="RedHerring report card",
+    description="Risk gauge, promise timeline, IPO money bars and cited findings.",
+    prefers_border=True,
+)
 
-@mcp.tool(annotations=READ_ONLY)
+
 def find_company(query: str) -> FindCompanyResult:
     """Look up an Indian listed company by name, NSE symbol or BSE code.
 
@@ -46,7 +58,6 @@ def find_company(query: str) -> FindCompanyResult:
     return lookup.find_company(query)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan:
     """Scan a company's IPO prospectus (DRHP/RHP) for red flags, with page citations.
 
@@ -62,7 +73,6 @@ def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan
     return prospectus.scan_prospectus(company, pdf_path)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
     """Extract forward-looking management promises from recent earnings-call transcripts.
 
@@ -76,7 +86,6 @@ def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
     return concalls.extract_promises(company, quarters)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def check_promises(company: str) -> PromiseScorecard:
     """Mark each extracted promise as kept, missed, dropped, pending or unverified.
 
@@ -86,13 +95,11 @@ def check_promises(company: str) -> PromiseScorecard:
     return concalls.check_promises(company)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def tone_drift(company: str) -> ToneDrift:
     """Score hedging language per quarter in concalls and show phrases illustrating the shift."""
     return concalls.tone_drift(company)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def say_vs_do(company: str) -> SayVsDo:
     """Find confident concall statements made near promoter stake falls, pledges or sales.
 
@@ -102,7 +109,6 @@ def say_vs_do(company: str) -> SayVsDo:
     return concalls.say_vs_do(company)
 
 
-@mcp.tool(annotations=READ_ONLY)
 def trace_ipo_money(company: str) -> IpoMoneyTrail:
     """Compare the prospectus's stated objects of the issue with reported utilisation.
 
@@ -112,13 +118,26 @@ def trace_ipo_money(company: str) -> IpoMoneyTrail:
     return ipo_money.trace_ipo_money(company)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@apps.tool(resource_uri=REPORT_CARD_URI, annotations=READ_ONLY)
 def company_report_card(company: str) -> ReportCard:
     """Combined prospectus risk score, management credibility score and top cited findings.
 
     Runs every other tool. Scores use simple published formulas (see `notes`).
     """
     return report_card.company_report_card(company)
+
+
+mcp = MCPServer(name="redherring", instructions=INSTRUCTIONS, version="0.1.0", extensions=[apps])
+for _fn in (
+    find_company,
+    scan_prospectus,
+    extract_promises,
+    check_promises,
+    tone_drift,
+    say_vs_do,
+    trace_ipo_money,
+):
+    mcp.add_tool(_fn, annotations=READ_ONLY)
 
 
 def main() -> None:

@@ -233,6 +233,13 @@ class Finding(BaseModel):
     citations: list[Citation] = Field(default_factory=list)
 
 
+class TimelinePoint(BaseModel):
+    quarter: str
+    status: PromiseStatus
+    metric: str | None = None
+    target: str | None = None
+
+
 class ReportCard(ToolResponse):
     company: Company | None = None
     prospectus_risk_score: float | None = Field(
@@ -242,3 +249,8 @@ class ReportCard(ToolResponse):
         default=None, description="0 (promises rarely kept) to 100 (consistently kept)"
     )
     top_findings: list[Finding] = Field(default_factory=list)
+    # For the visual card (optional; added in Phase 6, existing fields unchanged)
+    promise_counts: dict[PromiseStatus, int] = Field(default_factory=dict)
+    promise_timeline: list[TimelinePoint] = Field(default_factory=list)
+    ipo_objects: list[ObjectUtilisation] = Field(default_factory=list)
+    tone: list[QuarterTone] = Field(default_factory=list)

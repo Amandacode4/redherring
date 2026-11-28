@@ -15,6 +15,7 @@ from redherring.models import (
     ReportCard,
     ResponseStatus,
     Severity,
+    TimelinePoint,
 )
 from redherring.sources.cache import Cache
 
@@ -112,4 +113,19 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         management_credibility_score=cred,
         top_findings=findings[:10],
         notes=notes,
+        promise_counts=card.counts,
+        promise_timeline=sorted(
+            (
+                TimelinePoint(
+                    quarter=c.promise.quarter,
+                    status=c.status,
+                    metric=c.promise.metric,
+                    target=c.promise.target,
+                )
+                for c in card.checks
+            ),
+            key=lambda t: (t.quarter[-2:], t.quarter[1]),
+        ),
+        ipo_objects=money.objects,
+        tone=tone.quarters,
     )

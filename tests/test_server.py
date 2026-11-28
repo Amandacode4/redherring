@@ -24,3 +24,15 @@ def test_tools_are_read_only_with_output_schema():
         assert t.annotations.read_only_hint is True
         assert t.output_schema is not None, t.name
         assert "disclaimer" in t.output_schema["properties"]
+
+
+def test_report_card_is_an_mcp_app():
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    assert (
+        tools["company_report_card"].meta["ui"]["resourceUri"] == "ui://redherring/report-card.html"
+    )
+    [res] = asyncio.run(mcp.list_resources())
+    assert res.mime_type == "text/html;profile=mcp-app"
+    html = asyncio.run(mcp.read_resource("ui://redherring/report-card.html"))
+    body = html[0].content if hasattr(html[0], "content") else html[0].text
+    assert "ui/notifications/tool-result" in body and "<script src" not in body

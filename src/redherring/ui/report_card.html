@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedHerring report card</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70; --line: #e4e4e7; --card: #f7f7f8;
+    --high: #c0392b; --medium: #c77700; --low: #6b6b70;
+    --kept: #1f8a4c; --missed: #c0392b; --dropped: #8e8e93; --pending: #2f6fb5; --unverified: #c77700;
+    --bar: #2f6fb5; --bar-bg: #e4e4e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --fg: #f2f2f7; --muted: #a1a1a6; --line: #3a3a3c; --card: #242426;
+            --bar-bg: #3a3a3c; }
+  }
+  :root[data-theme="dark"] { --bg: #1c1c1e; --fg: #f2f2f7; --muted: #a1a1a6; --line: #3a3a3c;
+                             --card: #242426; --bar-bg: #3a3a3c; }
+  :root[data-theme="light"] { --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70; --line: #e4e4e7;
+                              --card: #f7f7f8; --bar-bg: #e4e4e7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { padding: 16px; max-width: 880px; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+       margin: 20px 0 8px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .gauge-label { font-size: 12px; color: var(--muted); }
+  .gauge-value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px;
+         vertical-align: -1px; }
+  .timeline { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .q { min-width: 64px; text-align: center; }
+  .q .dots { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; min-height: 14px; }
+  .q .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .bar-row { margin: 8px 0; }
+  .bar-name { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
+  .bar-name span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: var(--bar-bg); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  .bar > div { height: 100%; background: var(--bar); }
+  ul.findings { list-style: none; padding: 0; margin: 0; }
+  ul.findings li { border-top: 1px solid var(--line); padding: 8px 0; }
+  .chip { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; color: #fff;
+          margin-right: 6px; text-transform: uppercase; }
+  .cite { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .cite a { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 12px; }
+  footer { margin-top: 20px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line);
+           padding-top: 8px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main id="app"><p class="empty">Waiting for the report card…</p></main>
+<script>
+(() => {
+  const STATUS = ["kept", "missed", "dropped", "unverified", "pending"];
+  const $ = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "style") el.setAttribute("style", v); else if (k === "class") el.className = v;
+      else el.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    return el;
+  };
+  const fmt = (n, d = 1) => n == null ? "–" : Number(n).toLocaleString("en-IN", {maximumFractionDigits: d});
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function gauge(label, value, worseIsHigh, emptyText) {
+    const card = $("div", {class: "card"});
+    card.append($("div", {class: "gauge-label"}, label));
+    if (value == null) {
+      card.append($("div", {class: "gauge-value"}, "–"), $("div", {class: "empty"}, emptyText));
+      return card;
+    }
+    const v = Math.max(0, Math.min(100, value));
+    const bad = worseIsHigh ? v : 100 - v;
+    const color = bad >= 60 ? cssVar("--high") : bad >= 30 ? cssVar("--medium") : cssVar("--kept");
+    const r = 46, cx = 60, cy = 56, a = Math.PI * (1 - v / 100);
+    const x = cx + r * Math.cos(a), y = cy - r * Math.sin(a);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 120 64"); svg.setAttribute("width", "160");
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${label}: ${fmt(v, 0)} of 100`);
+    const arc = (d, stroke) => { const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", stroke);
+      p.setAttribute("stroke-width", "10"); p.setAttribute("stroke-linecap", "round"); return p; };
+    svg.append(arc(`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`, cssVar("--bar-bg")));
+    if (v > 0) svg.append(arc(`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}`, color));
+    card.append(svg, $("div", {class: "gauge-value"}, fmt(v, 0), $("span", {class: "sub"}, " / 100")));
+    return card;
+  }
+
+  function citeLine(cs) {
+    if (!cs || !cs.length) return null;
+    const line = $("div", {class: "cite"});
+    cs.slice(0, 2).forEach((c, i) => {
+      const bits = [c.source_doc];
+      if (c.page) bits.push(`PDF p.${c.page}${c.page_label ? ` (printed ${c.page_label})` : ""}`);
+      if (c.quarter && !String(c.source_doc).includes(c.quarter)) bits.push(c.quarter);
+      if (i) line.append(" · ");
+      if (c.url) line.append($("a", {href: c.url, target: "_blank", rel: "noopener"}, bits.join(", ")));
+      else line.append(bits.join(", "));
+    });
+    return line;
+  }
+
+  function render(d) {
+    const app = document.getElementById("app");
+    app.replaceChildren();
+    if (!d || !d.company) {
+      app.append($("p", {class: "empty"}, "No report card: " + ((d && d.notes || []).join(" ") || "company not found.")));
+      return;
+    }
+    const c = d.company;
+    app.append($("h1", {}, c.name),
+      $("div", {class: "sub"}, [c.nse_symbol && `NSE: ${c.nse_symbol}`, c.listing_date && `listed ${c.listing_date}`]
+        .filter(Boolean).join(" · ")));
+
+    app.append($("div", {class: "row"},
+      gauge("Prospectus risk score (higher = more red flags)", d.prospectus_risk_score, true,
+            "Prospectus not scanned."),
+      gauge("Management credibility (share of promises kept)", d.management_credibility_score, false,
+            "Too few promises with a known outcome yet.")));
+
+    // Promise timeline
+    app.append($("h2", {}, "Promises by quarter"));
+    const tl = d.promise_timeline || [];
+    if (!tl.length) app.append($("p", {class: "empty"}, "No quantified promises found in the transcripts read."));
+    else {
+      const byQ = new Map();
+      tl.forEach(p => { if (!byQ.has(p.quarter)) byQ.set(p.quarter, []); byQ.get(p.quarter).push(p); });
+      const row = $("div", {class: "timeline"});
+      for (const [q, ps] of byQ) {
+        const dots = $("div", {class: "dots"});
+        ps.forEach(p => dots.append($("span", {class: "dot", title: `${p.status}: ${p.metric || ""} ${p.target || ""}`,
+          style: `background: var(--${p.status})`})));
+        row.append($("div", {class: "q"}, dots, $("div", {class: "lbl"}, q)));
+      }
+      app.append(row);
+      const counts = d.promise_counts || {};
+      app.append($("div", {class: "legend"}, STATUS.map(s =>
+        $("span", {}, $("span", {class: "dot", style: `background: var(--${s})`}), `${s} ${counts[s] || 0}`))));
+    }
+
+    // IPO money
+    app.append($("h2", {}, "Where the IPO money went"));
+    const objs = (d.ipo_objects || []).filter(o => o.planned_cr);
+    const asOf = objs.map(o => o.planned_by).find(Boolean);
+    if (asOf) app.append($("div", {class: "sub", style: "margin-top:-4px"}, asOf));
+    if (!objs.length) app.append($("p", {class: "empty"},
+      "No objects to trace (an offer for sale only, or utilisation not readable)."));
+    else objs.forEach(o => {
+      const pct = o.utilised_cr == null ? null : Math.min(100, 100 * o.utilised_cr / o.planned_cr);
+      app.append($("div", {class: "bar-row"},
+        $("div", {class: "bar-name"}, $("span", {}, o.object.length > 70 ? o.object.slice(0, 68) + "…" : o.object),
+          $("span", {}, pct == null ? `₹${fmt(o.planned_cr)} cr planned · use not reported`
+                                    : `₹${fmt(o.utilised_cr)} of ₹${fmt(o.planned_cr)} cr (${fmt(pct, 0)}%)`)),
+        $("div", {class: "bar"}, $("div", {style: `width: ${pct || 0}%`}))));
+    });
+
+    // Tone
+    const tone = d.tone || [];
+    if (tone.length) {
+      app.append($("h2", {}, "Hedging language per 1,000 words"));
+      const max = Math.max(...tone.map(t => t.hedging_score), 1);
+      const row = $("div", {class: "timeline"});
+      tone.forEach(t => row.append($("div", {class: "q"},
+        $("div", {style: `height: 48px; display: flex; align-items: flex-end; justify-content: center;`},
+          $("div", {title: `${t.quarter}: ${t.hedging_score}`,
+                    style: `width: 18px; height: ${Math.max(2, 48 * t.hedging_score / max)}px; background: var(--medium); border-radius: 3px 3px 0 0;`})),
+        $("div", {class: "lbl"}, t.quarter))));
+      app.append(row);
+    }
+
+    // Findings
+    app.append($("h2", {}, "Top findings"));
+    const fs = d.top_findings || [];
+    if (!fs.length) app.append($("p", {class: "empty"}, "No findings."));
+    else app.append($("ul", {class: "findings"}, fs.map(f => $("li", {},
+      $("span", {class: "chip", style: `background: var(--${f.severity})`}, f.severity),
+      f.summary, citeLine(f.citations)))));
+
+    app.append($("footer", {}, d.disclaimer || "Not investment advice."));
+    notifySize();
+  }
+
+  // --- MCP Apps host bridge (JSON-RPC 2.0 over postMessage) -------------------------
+  // Per the ext-apps spec: the view sends ui/initialize, then ui/notifications/initialized;
+  // the host pushes ui/notifications/tool-result with the CallToolResult. The protocol
+  // version string below is our best reading of the spec; confirm against Claude's host.
+  let nextId = 1;
+  const send = (msg) => window.parent && window.parent.postMessage(msg, "*");
+  const request = (method, params) => send({jsonrpc: "2.0", id: nextId++, method, params});
+  const notify = (method, params) => send({jsonrpc: "2.0", method, params});
+  function notifySize() {
+    notify("ui/notifications/size-changed",
+           {width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight});
+  }
+  function applyTheme(ctx) {
+    const theme = ctx && (ctx.theme || (ctx.hostContext && ctx.hostContext.theme));
+    if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+  }
+  function fromToolResult(params) {
+    if (!params) return null;
+    if (params.structuredContent) return params.structuredContent;
+    const text = (params.content || []).find(c => c.type === "text");
+    try { return text ? JSON.parse(text.text) : null; } catch { return null; }
+  }
+  window.addEventListener("message", (ev) => {
+    const m = ev.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id != null && m.result) { applyTheme(m.result); return; }  // initialize response
+    if (m.method === "ui/notifications/tool-result") render(fromToolResult(m.params));
+    else if (m.method === "ui/notifications/host-context-changed") applyTheme(m.params);
+  });
+  request("ui/initialize", {protocolVersion: "2026-01-26",
+    appCapabilities: {}, appInfo: {name: "redherring-report-card", version: "0.1.0"}});
+  notify("ui/notifications/initialized", {});
+  window.addEventListener("resize", notifySize);
+  window.__redherringRender = render;  // used by the local preview
+})();
+</script>
+</body>
+</html>
