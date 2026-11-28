@@ -1,0 +1,153 @@
+"""`scan_prospectus` pipeline: pick the offer document, parse it once, run the checks."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from redherring import lookup
+from redherring.analysis.red_flags import ProspectusData, run_checks
+from redherring.models import (
+    Company,
+    DocType,
+    Document,
+    ProspectusScan,
+    ResponseStatus,
+)
+from redherring.parsing import offer
+from redherring.parsing.financials import extract_financials
+from redherring.parsing.pdf import extract_pages
+from redherring.parsing.sections import locate_drhp_sections
+from redherring.sources import sebi
+from redherring.sources.cache import Cache, user_file
+from redherring.sources.http import SourceUnavailable
+
+PARSER_VERSION = "3"  # bump to invalidate cached parses after parser changes
+
+# The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
+_PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]
+
+
+def choose_document(docs: list[Document]) -> Document | None:
+    for t in _PREFERENCE:
+        main = [
+            d
+            for d in docs
+            if d.doc_type == t and not re.search(r"(?i)addendum|corr?igendum", d.title)
+        ]
+        if main:
+            return max(main, key=lambda d: d.date or 0)  # type: ignore[arg-type,return-value]
+    return None
+
+
+def _detect_type(first_pages: str) -> DocType:
+    t = first_pages.upper()
+    if "DRAFT RED HERRING" in t:
+        return DocType.DRHP
+    if "RED HERRING PROSPECTUS" in t:
+        return DocType.RHP
+    return DocType.PROSPECTUS
+
+
+def parse_offer_document(
+    path: Path, source_doc: str, doc_type: DocType | None, url: str | None
+) -> tuple[ProspectusData, list[str]]:
+    pdf = extract_pages(path)
+    notes = []
+    if len(pdf.empty_pages) > pdf.page_count / 4:
+        notes.append(
+            f"{len(pdf.empty_pages)} of {pdf.page_count} pages have no extractable text "
+            "(scanned images?); results may be incomplete."
+        )
+    doc_type = doc_type or _detect_type(pdf.text_range(1, min(3, pdf.page_count)))
+    secs = locate_drhp_sections(pdf)
+    data = ProspectusData(
+        source_doc=source_doc,
+        doc_type=doc_type,
+        url=url,
+        financials=extract_financials(path, pdf, secs),
+        offer=offer.offer_structure(pdf, secs),
+        promoter=offer.promoter_holding(pdf, secs),
+        objects=offer.objects_of_issue(pdf, secs),
+        contingent=offer.contingent_liabilities(pdf, secs),
+        litigation=offer.litigation_summary(pdf, secs),
+        rpt=offer.related_party_summary(pdf, secs, str(path)),
+        concentration=offer.concentration(pdf, secs),
+    )
+    if data.offer:
+        notes += data.offer.notes
+    return data, notes
+
+
+def load_prospectus(
+    company: Company | None,
+    documents: list[Document],
+    pdf_path: str | None = None,
+    cache: Cache | None = None,
+) -> tuple[ProspectusData | None, Document | None, list[str]]:
+    """Locate, download (cached) and parse the best available offer document."""
+    cache = cache or Cache()
+    notes: list[str] = []
+    name = company.name if company else "user-supplied"
+    if pdf_path:
+        f = user_file(pdf_path)
+        doc = Document(doc_type=DocType.PROSPECTUS, title=f.path.name, local_path=str(f.path))
+        data, n = parse_offer_document(f.path, f.path.name, None, None)
+        doc.doc_type = data.doc_type
+        return data, doc, [f.note or ""] + n
+
+    doc = choose_document(documents)
+    if doc is None:
+        return None, None, ["No DRHP/RHP/prospectus found on SEBI for this company. "
+                            "Pass pdf_path to scan a local copy."]  # fmt: skip
+    filing = sebi.SebiFiling(title=doc.title, date=doc.date, detail_url=doc.url or "",
+                             doc_type=doc.doc_type)  # fmt: skip
+    try:
+        fetched = sebi.download_filing(name, filing, cache)
+    except SourceUnavailable as e:
+        return None, doc, [f"Could not download {doc.title} ({e}). Pass pdf_path instead."]
+    if fetched.note:
+        notes.append(fetched.note)
+    doc.local_path = str(fetched.path)
+
+    parsed_name = f"{fetched.path.name}.v{PARSER_VERSION}.json"
+    hit = cache.get(name, "parsed", parsed_name)
+    if hit:
+        return ProspectusData.model_validate_json(hit.path.read_text()), doc, notes
+    data, n = parse_offer_document(fetched.path, doc.title, doc.doc_type, doc.url)
+    cache.put(name, "parsed", parsed_name, data.model_dump_json().encode())
+    return data, doc, notes + n
+
+
+def scan_prospectus(
+    query: str, pdf_path: str | None = None, cache: Cache | None = None
+) -> ProspectusScan:
+    cache = cache or Cache()
+    found = lookup.find_company(query, cache=cache)
+    if found.company is None and not pdf_path:
+        return ProspectusScan(status=ResponseStatus.NOT_FOUND, notes=found.notes)
+    try:
+        data, doc, notes = load_prospectus(found.company, found.documents, pdf_path, cache)
+    except FileNotFoundError as e:
+        return ProspectusScan(status=ResponseStatus.NOT_FOUND, company=found.company,
+                              notes=[str(e)])  # fmt: skip
+    notes = [n for n in notes if n]
+    if data is None:
+        return ProspectusScan(status=ResponseStatus.PARTIAL, company=found.company,
+                              document=doc, notes=notes)  # fmt: skip
+    results = run_checks(data)
+    flags = [r.flag for r in results if r.flag]
+    order = {"high": 0, "medium": 1, "low": 2}
+    flags.sort(key=lambda f: order[f.severity])
+    skipped = {r.check_id: r.skipped for r in results if r.skipped}
+    if data.financials.missing:
+        notes.append("Could not read: " + ", ".join(data.financials.missing) + ".")
+    return ProspectusScan(
+        status=ResponseStatus.PARTIAL if skipped else ResponseStatus.OK,
+        company=found.company,
+        document=doc,
+        flags=flags,
+        checks_run=[r.check_id for r in results if not r.skipped],
+        checks_skipped=skipped,
+        notes=notes,
+    )

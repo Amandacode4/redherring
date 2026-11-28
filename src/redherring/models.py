@@ -47,7 +47,8 @@ class Severity(StrEnum):
 class Citation(BaseModel):
     source_doc: str = Field(description="Human-readable document name, e.g. 'RHP dated 2024-08-01'")
     doc_type: DocType
-    page: int | None = Field(default=None, description="1-based page number (prospectus/PDFs)")
+    page: int | None = Field(default=None, description="1-based PDF page (what a viewer jumps to)")
+    page_label: str | None = Field(default=None, description="Page number printed on the page")
     quarter: str | None = Field(
         default=None, description="Fiscal quarter, e.g. 'Q2FY25' (concalls)"
     )

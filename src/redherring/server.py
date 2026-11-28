@@ -11,7 +11,7 @@ from typing import TypeVar
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from redherring import lookup
+from redherring import lookup, prospectus
 from redherring.models import (
     FindCompanyResult,
     IpoMoneyTrail,
@@ -65,9 +65,14 @@ def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan
 
     Args:
         company: Company name or symbol (as resolved by find_company).
-        pdf_path: Optional local path to the prospectus PDF, used if download fails.
+        pdf_path: Optional local path to a DRHP/RHP/prospectus PDF. Use it when SEBI is
+            unreachable or to scan a document not on SEBI's site.
+
+    Each flag has a severity, a plain-language finding, the numbers behind it (computed in
+    code from the document) and page citations (PDF page + printed page number).
+    `checks_skipped` lists checks that could not run and why.
     """
-    return _stub(ProspectusScan)
+    return prospectus.scan_prospectus(company, pdf_path)
 
 
 @mcp.tool(annotations=READ_ONLY)
