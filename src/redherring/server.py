@@ -140,8 +140,53 @@ for _fn in (
     mcp.add_tool(_fn, annotations=READ_ONLY)
 
 
-def main() -> None:
-    mcp.run()  # stdio
+@mcp.custom_route("/health", methods=["GET"])
+async def health(_request):  # noqa: ANN001, ANN201 - Starlette handler
+    from starlette.responses import JSONResponse
+
+    return JSONResponse({"status": "ok", "server": "redherring", "version": "0.1.0"})
+
+
+def main(argv: list[str] | None = None) -> None:
+    """`redherring` (stdio, for Claude Desktop) or `redherring --transport http` (remote).
+
+    Remote mode serves streamable HTTP at /mcp. Set REDHERRING_ALLOWED_HOSTS to the public
+    hostname(s) (comma-separated) so DNS-rebinding protection accepts requests for them.
+    """
+    import argparse
+    import os
+
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    ap = argparse.ArgumentParser(prog="redherring")
+    ap.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    ap.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
+    args = ap.parse_args(argv)
+    if args.transport == "stdio":
+        mcp.run()
+        return
+    hosts = [h.strip() for h in os.environ.get("REDHERRING_ALLOWED_HOSTS", "").split(",") if h]
+    security = None
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        if hosts:
+            security = TransportSecuritySettings(
+                enable_dns_rebinding_protection=True,
+                allowed_hosts=hosts + [f"{h}:*" for h in hosts],
+            )
+        else:
+            print(
+                "warning: REDHERRING_ALLOWED_HOSTS not set; DNS-rebinding protection off",
+                flush=True,
+            )
+            security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    mcp.run(
+        "streamable-http",
+        host=args.host,
+        port=args.port,
+        stateless_http=True,
+        transport_security=security,
+    )
 
 
 if __name__ == "__main__":

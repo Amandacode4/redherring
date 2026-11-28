@@ -1,0 +1,11 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: redherring
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      # Set to your public hostname, e.g. redherring.onrender.com
+      - key: REDHERRING_ALLOWED_HOSTS
+        sync: false

@@ -464,3 +464,30 @@ def concentration(pdf: ParsedPdf, sections: dict[str, Section]) -> list[Concentr
                         quote=m[0][:300],
                     )
     return list(found.values())
+
+
+# --- offer price ----------------------------------------------------------------------
+
+_PRICE = re.compile(r"(?i)at a price of\s*₹\s*(\d[\d,]*(?:\.\d+)?)")
+_PREMIUM = re.compile(r"(?i)including a (?:share )?premium of\s*₹\s*(\d[\d,]*(?:\.\d+)?)")
+_FACE = re.compile(r"(?i)face value of\s*₹\s*(\d+(?:\.\d+)?)\s*each")
+
+
+def offer_price(pdf: ParsedPdf) -> float | None:
+    """Final offer price per share from the cover page, cross-checked as premium + face value.
+
+    Returns None when the price isn't fixed (DRHP/RHP show a price band or [●]).
+    """
+    text = _WS.sub(" ", pdf.text_range(1, min(6, pdf.page_count)))
+    price = premium = face = None
+    if m := _PRICE.search(text):
+        price = _num(m[1])
+    if m := _PREMIUM.search(text):
+        premium = _num(m[1])
+    if m := _FACE.search(text):
+        face = float(m[1])
+    if premium is not None and face is not None:
+        implied = premium + face
+        if price is None or abs(price - implied) > 0.01:
+            return implied  # the cover price picked up a footnote mark; premium + FV is exact
+    return price

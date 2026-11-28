@@ -41,6 +41,7 @@ class ProspectusData(BaseModel):
     litigation: LitigationSummary | None = None
     rpt: RelatedPartySummary | None = None
     concentration: list[Concentration] = Field(default_factory=list)
+    offer_price: float | None = Field(default=None, description="₹ per share, final prospectus")
 
     def cite(self, item: Cited | LineItem) -> Citation:
         return Citation(
