@@ -22,7 +22,7 @@ Built by Aman Dangar (GitHub: Amandacode4) for the IIT Delhi Claude Builder Club
 
 ## Tech stack
 - Python 3.11+, managed with `uv`
-- MCP server: official `mcp` Python SDK (`FastMCP`)
+- MCP server: official `mcp` Python SDK v2 (`MCPServer`, formerly `FastMCP`; MCP Apps via `mcp.server.apps`)
 - PDF parsing: `pymupdf` (fitz) primary, `pdfplumber` for tables
 - HTTP: `httpx` with retries, a realistic User-Agent, polite rate limiting
 - Models/validation: `pydantic` v2
@@ -93,11 +93,19 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - Commit after each working step with a clear message. Steady, honest history matters for the submission.
 - When unsure about a filing format or regulation, say so in a code comment and in chat rather than guessing.
 
-## How to run (fill in as it gets built)
+## How to run
 - Install: `uv sync`
-- Tests: `uv run pytest`
-- Run server locally: `uv run redherring` (stdio)
+- Tests: `uv run pytest` (real-prospectus regression tests skip unless the PDFs are cached)
+- Lint: `uv run ruff check . && uv run ruff format .`
+- Run server locally: `uv run redherring` (stdio) or `uv run redherring --transport http` (port 8000, `/mcp`, `/health`)
+- Backtest: `uv run python -m redherring.backtest 45` → `data/backtest/`
 - Add to Claude Desktop: see README "Connect to Claude"
+
+## Source status (verified 2026-11-28)
+- SEBI filings search: works (needs session cookie + XHR header; see `sources/sebi.py`)
+- NSE announcements, shareholding history, equity list, bhavcopy, index closes: work
+- NSE quote / PIT / pledge APIs and the BSE API: blocked or empty for scripts; not used
+- Some companies (e.g. Hyundai) file only a cover letter for transcripts; the PDF is on their website
 
 ## Working with Aman
 Aman is a 2nd-year IIT Delhi student interested in AI/ML and finance. He makes the product decisions. Explain non-obvious choices briefly, ask before big architectural changes, and follow PLAN.md for what to build next.
