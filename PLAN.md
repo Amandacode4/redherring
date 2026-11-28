@@ -50,18 +50,32 @@ Tick items as they're done. Each phase ends with something that works end to end
 
 ## Phase 8 — Hosting (Dec 9)
 - [x] Remote HTTP transport + Dockerfile/render.yaml (deploy itself needs Aman's account)
-- [ ] Connect to Claude by URL as a custom connector and retest everything
+- [ ] Connect to Claude by URL as a custom connector and retest everything (Aman: Render deploy needs a browser login; steps in docs/testing-in-claude.md §7)
 
 ## Phase 9 — Ship (Dec 10–11)
 - [x] README: pitch, tools table, connect steps, backtest chart, limitations, not-investment-advice note
-- [ ] 30-second GIF for the README (record from Claude Desktop; see docs/demo-script.md)
-- [ ] 1–2 minute demo video
+- [ ] 30-second GIF for the README (Aman: record from Claude Desktop; see docs/demo-script.md)
+- [ ] 1–2 minute demo video (Aman: script in docs/demo-script.md, numbers verified in docs/fact-check.md)
 - [ ] Submit the form early on **Dec 11** (repo public, video + screenshots linked)
 
+## Quality pass (Nov 28) ✅
+An independent review of `company_report_card("Ola Electric")` found the problems below. Each was fixed, checked on all 4 demo companies, and committed separately.
+- [x] **Fix 1, stale money trail.** It used a Dec 2024 deviation statement although monitoring agency reports existed to Sep 2026. Added a monitoring-report parser (IPO and QIP sections split; ₹ crore vs ₹ million calibrated against the prospectus). The trail now uses the newest source and shows `as_of`, per-quarter history and objects changed after listing (Ola: cell capex ₹1,227.6 cr → nil; new ₹870 cr object). Shown on the card.
+- [x] **Fix 2, promises stuck on pending.** Promises now resolve once a call covers the deadline; missing deadlines are inferred (4 quarters) and flagged; ambiguous % targets and non-commitments are rejected; actuals must match kind, scope, period and size. Precision over volume: Ola has 1 resolved promise, honestly not enough to score.
+- [x] **Fix 3, missing quarters.** Speaker labels repeated on every page were stripped as headers, and bulleted 2025 layouts weren't parsed. Ola 6 → 10 of 10 quarters. Every listed transcript gets a coverage record; skipped ones are named in notes.
+- [x] **Fix 4, tone counted confident lines as hedges.** Weighted cautious-language index (strong hedges vs problem words; resolution phrases cancel; modals need a business subject); renamed and reworded.
+- [x] **Fix 5, fact-check.** `docs/fact-check.md`: 23 claims sourced with page numbers. Fixed the Hyundai litigation case count (9 → 1,199), the DOMS promoter total (→ 100.00 → 74.96), stale Ola money and hedging figures, and the pledge wording (now quotes the filing's stated purpose).
+- [x] **Fix 6, remaining items.** Docker not available on this machine (image steps verified on Python 3.12 instead); `docs/testing-in-claude.md` written; README covers local and remote connection.
+- [x] **Fix 7, docs.** README leads with the accountability pitch and "Known limitations"; demo script uses verified numbers.
+
 ## After the hackathon
-- Watchlist mode: re-score on new filings, alert on credibility drops (paid tier)
-- Plugin bundle: MCP + a due-diligence Skill
-- OAuth, privacy policy, security review → submit to the Claude Connectors Directory
+Roadmap, in order:
+1. **Quarterly results parsing** (board-meeting results PDFs / XBRL) so promises settle against reported financials, not only what management says on calls. This is the main gap behind Ola's many `unverified` promises.
+2. **Company-website transcripts**: per-company fetchers for filers that post only cover letters on NSE (Hyundai).
+3. **Watchlist mode**: re-check on each new filing and alert when the money trail changes, a pledge appears or credibility drops (paid tier).
+4. **Hosted deployment hardening**: OAuth, rate limits, persistent cache (object storage), a privacy policy and a security review → submit to the Claude Connectors Directory.
+5. **Plugin bundle**: MCP server plus a due-diligence Skill that knows how to read the report card and ask follow-up questions.
+6. Broader coverage: BSE-only listings, rights issues and QIPs in the money trail, SME IPOs.
 
 ## Cut list (if behind schedule, cut in this order)
 1. Backtest → shrink to 5–10 IPOs

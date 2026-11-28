@@ -160,12 +160,13 @@
     else objs.forEach(o => {
       const base = o.revised_cr != null ? o.revised_cr : o.planned_cr;
       const pct = o.utilised_cr == null || !base ? null : Math.min(100, 100 * o.utilised_cr / base);
-      const changed = o.planned_cr == null ? " (added after IPO)"
+      const changed = o.planned_cr == null ? (o.object.startsWith("Added after") ? "" : " (added after IPO)")
         : (o.revised_cr != null && Math.abs(o.revised_cr - o.planned_cr) >= Math.max(5, 0.05 * o.planned_cr))
           ? ` (plan ₹${fmt(o.planned_cr)} cr → ₹${fmt(o.revised_cr)} cr)` : "";
       app.append($("div", {class: "bar-row"},
         $("div", {class: "bar-name"}, $("span", {}, (o.object.length > 60 ? o.object.slice(0, 58) + "…" : o.object) + changed),
-          $("span", {}, o.utilised_cr == null ? `₹${fmt(base)} cr allocated · use not reported`
+          $("span", {}, base === 0 && o.planned_cr ? `allocation cut to ₹0`
+                                    : o.utilised_cr == null ? `₹${fmt(base)} cr allocated · use not reported`
                                     : `₹${fmt(o.utilised_cr)} of ₹${fmt(base)} cr${pct == null ? "" : ` (${fmt(pct, 0)}%)`}`)),
         $("div", {class: "bar"}, $("div", {style: `width: ${pct || 0}%`}))));
     });

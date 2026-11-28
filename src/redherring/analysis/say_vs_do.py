@@ -186,7 +186,11 @@ def find_contradictions(
                 what, caveat = (
                     f"a promoter pledge was disclosed on {a.date}",
                     (
-                        f' The filing states: "{a.detail}"'
+                        (
+                            f" The filing states: {a.detail}"
+                            if a.detail.startswith("“")
+                            else f' The filing states: "{a.detail}"'
+                        )
                         if a.detail
                         else " A pledge is borrowing against shares, not a sale; the filing "
                         "doesn't state a purpose."

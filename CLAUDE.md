@@ -95,17 +95,31 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 
 ## How to run
 - Install: `uv sync`
-- Tests: `uv run pytest` (real-prospectus regression tests skip unless the PDFs are cached)
-- Lint: `uv run ruff check . && uv run ruff format .`
-- Run server locally: `uv run redherring` (stdio) or `uv run redherring --transport http` (port 8000, `/mcp`, `/health`)
-- Backtest: `uv run python -m redherring.backtest 45` → `data/backtest/`
-- Add to Claude Desktop: see README "Connect to Claude"
+- Tests: `uv run pytest -q` (real-filing regression tests skip unless the PDFs are in `data/cache/`)
+- Lint/format: `uv run ruff check . && uv run ruff format .`
+- Server, stdio (Claude Desktop): `uv run redherring`
+- Server, HTTP: `uv run redherring --transport http --host 0.0.0.0 --port 8000` (serves `/mcp`, `/health`; set `REDHERRING_ALLOWED_HOSTS` when public)
+- One company end to end: `uv run python -c "from redherring.report_card import company_report_card as r; print(r('OLAELEC').model_dump_json(indent=2))"`
+- Backtest: `uv run python -m redherring.backtest 45` → `data/backtest/`; chart: `uv run python scripts/backtest_chart.py`
+- Claude Desktop config and manual UI checks: `docs/testing-in-claude.md`
+- Claims used in README/demo are verified in `docs/fact-check.md`; update it whenever a headline number changes.
+
+## Things future sessions must know
+- **Never trust a single utilisation source.** Use the newest of monitoring agency reports and Reg 32 deviation statements (`ipo_money.py`). Report the `as_of` date. Keep IPO and QIP sections apart (one PDF can hold both).
+- **Every listed transcript must map to a quarter** (`load_transcripts_with_coverage`). A transcript that can't be analysed goes in `notes` with the reason; never skip silently. `tests/test_real_transcripts.py` enforces this.
+- **Promise statuses**: `pending` only until a call covers the deadline. Inferred deadlines are flagged. Precision beats volume: don't loosen matching to hit a target count of resolved promises.
+- **Units differ by filer** (₹ crore vs ₹ million, even within one company over time). Calibrate against the prospectus amounts; don't trust a unit label alone.
+- **Bump the parser version** (`PARSER_VERSION` in `prospectus.py`, `sources/transcripts.py`, `ipo_money.py`) whenever parsing changes, or stale cached parses will be served.
+- **Quote filings, don't characterise them.** E.g. pledges: quote the stated purpose instead of inferring motive.
+- Tone output is a keyword-based "cautious-language index"; keep wording modest.
 
 ## Source status (verified 2026-11-28)
 - SEBI filings search: works (needs session cookie + XHR header; see `sources/sebi.py`)
 - NSE announcements, shareholding history, equity list, bhavcopy, index closes: work
 - NSE quote / PIT / pledge APIs and the BSE API: blocked or empty for scripts; not used
 - Some companies (e.g. Hyundai) file only a cover letter for transcripts; the PDF is on their website
+- NSE `corporates-financial-results` API returns only ~3 old quarters; not usable for promise checking yet
+- Docker/container runtime not installed on Aman's Mac (Nov 28); the image is untested, but its steps were verified on Python 3.12
 
 ## Working with Aman
 Aman is a 2nd-year IIT Delhi student interested in AI/ML and finance. He makes the product decisions. Explain non-obvious choices briefly, ask before big architectural changes, and follow PLAN.md for what to build next.

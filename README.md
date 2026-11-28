@@ -1,8 +1,10 @@
 # RedHerring
 
-**RedHerring reads an Indian company's IPO prospectus and every earnings call since, then shows you what it hid, what it promised, and whether its words match what insiders are doing.**
+**RedHerring shows you what an Indian company's IPO prospectus hid, what management promised since, and whether insiders' actions match their words, with a source for every claim.**
 
-It's an [MCP](https://modelcontextprotocol.io) server. Connect it to Claude and ask things like *"Run a report card on Ola Electric"* or *"What did DOMS management promise, and did they deliver?"*
+It's an [MCP](https://modelcontextprotocol.io) server for Claude. Ask *"Give me a report card on Ola Electric"* or *"What did DOMS management promise, and did they deliver?"* and it answers from the filings themselves (SEBI offer documents, earnings-call transcripts, shareholding, pledge and fund-utilisation reports), quoting the page or call each claim comes from.
+
+It is an **accountability tool, not a stock-picking tool.** It points you at pages worth questioning. Its risk score does not predict returns, and the [backtest](#backtest) below shows it.
 
 ![Report card MCP App (local preview of the same HTML Claude renders)](docs/report-card.png)
 
@@ -14,9 +16,9 @@ It's an [MCP](https://modelcontextprotocol.io) server. Connect it to Claude and 
 | `scan_prospectus` | "What did Hyundai's prospectus hide?" | Red flags with severity, the numbers behind each (computed in code) and page citations (PDF page + printed page) |
 | `extract_promises` | "What has Ola's management promised?" | A promise ledger: quote, metric, target, deadline, speaker, quarter, citation |
 | `check_promises` | "Did DOMS keep its guidance?" | Each promise marked kept / missed / dropped / pending / unverified, with the later quote that settles it |
-| `tone_drift` | "Is management getting more cautious?" | Hedging phrases per 1,000 words of management speech, by quarter, with example sentences |
-| `say_vs_do` | "Did insiders act on what they said?" | Confident concall statements made within 90 days of a promoter stake fall, pledge or sale |
-| `trace_ipo_money` | "Where did the IPO money go?" | Each stated object of the issue vs reported utilisation from the quarterly Reg 32 statements |
+| `tone_drift` | "Is management getting more cautious?" | A cautious-language index per quarter (weighted hedges per 1,000 words of management speech) with the strongest example sentences |
+| `say_vs_do` | "Did insiders act on what they said?" | Confident concall statements made within 90 days of a promoter stake fall, pledge or sale, with the filing's own stated purpose quoted |
+| `trace_ipo_money` | "Where did the IPO money go?" | Each stated object of the issue vs the latest utilisation disclosure (monitoring agency report or Reg 32 statement), an "as of" date, use over time, and any objects changed after listing |
 | `company_report_card` | "Give me the full picture" | Prospectus risk score, management credibility score and top cited findings, as an interactive card (MCP App) |
 
 ### The 8 prospectus checks
@@ -34,16 +36,16 @@ Thresholds are in [`analysis/red_flags.py`](src/redherring/analysis/red_flags.py
 
 ## Example: what it finds on the demo companies
 
-Four companies with different backgrounds were chosen before looking at results:
+Four companies with different backgrounds were chosen before looking at results. Every figure below is checked against the filing, with page numbers, in [docs/fact-check.md](docs/fact-check.md).
 
-| | Prospectus risk | Notable findings |
-|---|---|---|
-| **Ola Electric** (EV, IPO Aug 2024) | 36 | Promoter holding 45.1% → 36.8% through the IPO; a promoter pledge disclosed 39 days before a "very optimistic" call; 46% of general-corporate-purposes money used vs 7% of money earmarked for the stated objects; hedging language up 2.3x since listing |
-| **Hyundai Motor India** (Oct 2024) | 75 | 100% offer for sale (company got no new money); promoter 100% → 82.5%; contingent liabilities + litigation exposure ≈ 51% of net worth |
-| **ideaForge** (drones, Jul 2023) | 49 | FY23: ₹32 cr profit but −₹53 cr operating cash flow; 58% of the issue was OFS |
-| **DOMS Industries** (stationery, Dec 2023) | 61 | Promoter 99.99% → 74.98%; profit up 6x in the pre-IPO year; revenue-growth and EBITDA-margin guidance mostly met on later calls |
+| | Risk score | Credibility | Notable findings |
+|---|---|---|---|
+| **Ola Electric** (EV, IPO Aug 2024) | 36 | not scored (only 1 promise with a known outcome) | Promoter holding 45.1% → 36.8% through the IPO. **Use of IPO money changed after listing**: the ₹1,227.6 cr cell-plant capex was cut to nil, R&D cut from ₹1,600 to ₹930 cr, and a new ₹870 cr debt-repayment object added; 97% of net proceeds used as of Sep 30, 2026. A promoter pledge was disclosed 39 days before a "very optimistic" call; the filing says it was "solely to fund his subscription to the [rights] issue … no shares are being sold". |
+| **Hyundai Motor India** (Oct 2024) | 75 | not scored | 100% offer for sale (the company got no new money); promoter 100% → 82.5%; outstanding litigation of ₹6,243 cr across 1,199 cases ≈ 51% of net worth. |
+| **ideaForge** (drones, Jul 2023) | 49 | not scored | FY23: ₹32 cr profit but −₹53 cr operating cash flow; 58% of the issue was offer for sale; IPO proceeds fully used by Jun 2025. |
+| **DOMS Industries** (stationery, Dec 2023) | 61 | 83 (5 of 6 promises kept) | Promoter 100% → 74.96%; profit up 6x in the pre-IPO year; revenue-growth and EBITDA-margin guidance met on later calls (one subsidiary margin target missed); cautious language rose from 0.4 to 3.8 per 1,000 words. |
 
-These are things *worth checking*, not verdicts. DOMS was picked as a likely "clean" control; it still trips several checks, which says as much about the checks as about DOMS.
+These are things *worth checking*, not verdicts. DOMS was picked as a likely "clean" control. It still trips several prospectus checks and also kept its guidance, which says as much about the checks as about DOMS. "Not scored" is deliberate: RedHerring won't publish a credibility score from fewer than five resolved promises.
 
 ## Connect to Claude
 
@@ -57,7 +59,7 @@ These are things *worth checking*, not verdicts. DOMS was picked as a likely "cl
    }
    ```
    Use the absolute path to `uv` (`which uv`); Claude Desktop doesn't load your shell PATH.
-3. Restart Claude Desktop. The 8 RedHerring tools appear in the tools menu.
+3. Restart Claude Desktop. The 8 RedHerring tools appear in the tools menu. Step-by-step checks, including the visual card: [docs/testing-in-claude.md](docs/testing-in-claude.md).
 
 ### Remote (custom connector by URL)
 
@@ -73,15 +75,15 @@ To run the HTTP server yourself:
 ```bash
 uv run redherring --transport http --host 0.0.0.0 --port 8000   # serves /mcp and /health
 ```
-Deploy with the included `Dockerfile` / `render.yaml`, set `REDHERRING_ALLOWED_HOSTS` to your public hostname, then in Claude add a custom connector pointing at `https://<host>/mcp`.
+The `Dockerfile` follows the same steps as a local install (Python 3.12, `uv sync --frozen`), and those were tested on Python 3.12. The image itself hasn't been built here because no container runtime was available.
 
 ## How it works
 
 ```
 SEBI public-issue search ──► DRHP / RHP / prospectus PDF ──► sections ──► tables ──► 8 checks
 NSE announcements ─────────► concall transcripts ──────────► speaker turns ──► promises, tone
-NSE shareholding + filings ► promoter stake, pledges ──────────────────────────► say vs do
-NSE Reg 32 statements ─────► object-wise utilisation ──────────────────────────► money trail
+NSE shareholding + filings ► promoter stake, pledges (+ their stated purpose) ─► say vs do
+NSE monitoring agency reports + Reg 32 statements ► object-wise use by quarter ► money trail
 ```
 
 Design rules (from [CLAUDE.md](CLAUDE.md)):
@@ -113,28 +115,32 @@ Spearman rank correlation between risk score and excess return: **ρ = −0.17**
 - **IRM Energy** (risk 0, no flags) trailed the Nifty by 87 pp. A clean prospectus doesn't protect against a valuation or sector de-rating.
 - **Lenders were false positives** in the first run: for banks and NBFCs, loans given out count as operating cash outflow, so "profit without cash" fired for Muthoot Microfin, Aadhar Housing Finance and Bajaj Housing Finance. Fixed: the check now detects lenders and skips with a reason.
 
-**Takeaway.** The checks are useful for what they're built for: pointing a reader at specific pages worth questioning. As a stock-picking signal the score is weak. Most of these IPOs trailed the index whatever their score, which is a known pattern in Indian IPOs and says nothing about the checks.
+**Takeaway.** The checks are useful for what they're built for: pointing a reader at specific pages worth questioning. **The score does not predict returns, and RedHerring shouldn't be used as if it did.** Most of these IPOs trailed the index whatever their score, which is a known pattern in Indian IPOs and says nothing about the checks.
 
-## Limitations (read these)
+## Known limitations
 
-- **Parsing is heuristic.** Offer documents follow SEBI's ICDR layout, but table formats vary. When a value can't be read reliably, the check is *skipped with a reason*, not guessed. Regression tests pin the values hand-checked on the four demo prospectuses.
-- **Promise matching is pattern-based.** It catches quantified guidance ("EBITDA margin of 16–17% for FY26") and misses vague promises. "Kept/missed" compares numbers management later *said on calls*, not audited results. Always read the two quotes.
-- **A promoter stake fall can be dilution, not selling.** say_vs_do says so whenever a share allotment happened in the same quarter. A pledge is borrowing, not a sale.
+- **Bot-blocking and missing sources.** NSE's quote, insider-trading and pledge APIs and BSE's API block scripts or return nothing, so RedHerring uses what does work: SEBI filings, NSE announcements, shareholding history, bhavcopy prices. Some companies (e.g. Hyundai, 6 of 9 quarters) file only a cover letter on NSE with the transcript on their own website; those quarters are named in the notes and not analysed. A cloud deployment may be blocked more often than a home connection, and every response says which source failed.
+- **Data freshness.** Filings are cached (announcements and shareholding for a day, offer documents permanently). Utilisation is only as recent as the latest monitoring agency report or Reg 32 statement, which are filed about 45 days after each quarter, and every money-trail answer shows its "as of" date.
+- **Tone is keyword-based.** The cautious-language index weights explicit hedges ("difficult to predict", "visibility is limited", "subject to") over problem words, and ignores problems described as resolved ("challenges are now behind us"). It can still misread context, so read the example sentences before drawing conclusions.
+- **Promise deadlines are sometimes inferred.** When management gives no time frame, RedHerring assumes about four quarters and marks the promise `deadline_inferred`. Promise extraction is pattern-based: it catches quantified guidance and misses vague promises.
+- **Kept/missed uses what management later said on calls, not audited results.** A promise is only settled by a reported number of the same kind (growth vs margin, same scope, comparable size). When no such number was stated it stays `unverified`, which is why Ola has many unverified promises. Parsing quarterly results PDFs would fix this; it's on the roadmap.
+- **A promoter stake fall can be dilution, not selling.** say_vs_do says so whenever a share allotment happened in the same quarter. A pledge is borrowing against shares, not a sale, and the filing's stated purpose is quoted.
+- **Parsing is heuristic.** Offer documents follow SEBI's ICDR layout, but tables vary. When a value can't be read reliably, the check is skipped with a reason, never guessed. Regression tests pin values hand-checked on the demo filings.
 - **Related-party size is an upper bound**: it sums every row of the summary table, including period-end balances.
-- **Some data isn't reachable by scripts.** NSE's quote, insider-trading and pledge APIs and BSE's API block or return nothing. Some companies (e.g. Hyundai) file only a cover letter on NSE, with the transcript on their own website, so RedHerring reports the link instead.
-- **Small samples.** Credibility needs at least 5 promises with a known outcome before it's scored.
 
 ## Development
 
 ```bash
 uv sync
-uv run pytest            # 124 tests; real-prospectus tests skip if PDFs aren't cached
+uv run pytest            # real-filing regression tests skip if the PDFs aren't cached
 uv run ruff check . && uv run ruff format .
 uv run python -m redherring.backtest 45
 uv run python scripts/backtest_chart.py
 ```
 
-Layout: `sources/` (SEBI, NSE, cache), `parsing/` (PDF, sections, tables, financials, offer, transcripts, utilisation), `analysis/` (red flags, promises, tone, say-vs-do, scoring), `ui/` (MCP App card), `server.py` (tools).
+Layout: `sources/` (SEBI, NSE, cache, transcripts), `parsing/` (PDF, sections, tables, financials, offer, transcripts, deviation statements, monitoring agency reports), `analysis/` (red flags, promises, tone, say-vs-do, scoring), `ui/` (MCP App card), `server.py` (tools).
+
+More: [fact-check of every headline claim](docs/fact-check.md) · [testing in Claude Desktop](docs/testing-in-claude.md) · [demo script](docs/demo-script.md) · [build plan](PLAN.md).
 
 ---
 

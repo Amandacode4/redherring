@@ -1,0 +1,91 @@
+# Testing RedHerring inside Claude Desktop
+
+About 10 minutes. You check (1) that the tools load, (2) that the visual report card renders, and (3) that the numbers match `docs/fact-check.md`. Report back with the checklist at the end.
+
+## 1. Before you start
+
+```bash
+cd ~/Desktop/redheering/redherring
+git pull
+uv sync
+uv run pytest -q                     # expect all tests passing
+```
+
+Warm the cache so the demo is fast (each command takes ~10–60 s the first time):
+
+```bash
+for c in OLAELEC HYUNDAI IDEAFORGE DOMS; do
+  uv run python -c "from redherring.report_card import company_report_card as r; print('$c', r('$c').status)"
+done
+```
+
+## 2. Check the Claude Desktop config
+
+RedHerring was added to `~/Library/Application Support/Claude/claude_desktop_config.json` on Nov 28 (backup: `claude_desktop_config.json.bak-redherring`). Confirm it contains:
+
+```json
+"mcpServers": {
+  "redherring": {
+    "command": "/Users/amandangar/.local/bin/uv",
+    "args": ["--directory", "/Users/amandangar/Desktop/redheering/redherring", "run", "redherring"]
+  }
+}
+```
+
+## 3. Restart Claude Desktop
+
+Quit it completely (⌘Q, not just close the window), then reopen it.
+
+**Check A, the tools load:** open a new chat → click the tools/connectors icon below the message box. You should see **redherring** with 8 tools: `find_company`, `scan_prospectus`, `extract_promises`, `check_promises`, `tone_drift`, `say_vs_do`, `trace_ipo_money`, `company_report_card`.
+
+If it's missing: Settings → Developer → look at the redherring entry for an error, and open the log (`~/Library/Logs/Claude/mcp-server-redherring.log`). Send me the last 30 lines.
+
+## 4. Check the visual report card
+
+In a new chat type:
+
+> Give me a RedHerring report card for Ola Electric.
+
+Claude should call `company_report_card`. **Check B, the card renders** as an interactive panel (not just text) showing:
+
+- [ ] Company name and "NSE: OLAELEC · listed 2024-08-09"
+- [ ] Two gauges: risk **36 / 100**; credibility shows "–" with "Too few promises with a known outcome yet"
+- [ ] "Promises by quarter" dots and a legend
+- [ ] "Where the IPO money went" with **"As of 2026-09-30 · latest monitoring agency report"**, bars per object, "(plan ₹1,227.6 cr → ₹0.0 cr)" on the capex line, an "Added after the IPO" line, and a small per-quarter bar row underneath
+- [ ] "Cautious-language index" bars per quarter (Q1FY25 … Q2FY27, 10 bars)
+- [ ] "Top findings" with severity chips and citation links that open the filings
+- [ ] Not-investment-advice footer
+
+If only text appears (no panel): the tool still works; the host didn't render the MCP App. Note which Claude Desktop version you have (Claude → About) and screenshot the reply. The card's handshake protocol version is our best reading of the MCP Apps spec, so this is the main thing to confirm.
+
+Try dark mode too (System Settings → Appearance → Dark): the card should switch colours.
+
+## 5. Spot-check numbers against the fact-check
+
+Ask in the same chat:
+
+1. "Scan Hyundai Motor India's prospectus." → expect 100% offer for sale, promoter 100% → 82.5%, and litigation **₹6,243.1 cr** with **1,199 cases** in the evidence.
+2. "Where did Ola Electric's IPO money go?" → expect as of **2026-09-30**, ₹5,138.6 cr of ₹5,275.1 cr used (97%), and a "use of IPO money was changed after listing" note.
+3. "Did DOMS keep its promises?" → expect 5 kept, 1 missed (credibility 83.3).
+4. "Check say vs do for Ola Electric." → the Oct 2026 pledge finding must quote "solely to fund his subscription to the issue … no shares are being sold."
+
+## 6. Report back
+
+Copy this and fill it in:
+
+```
+Claude Desktop version:
+A. Tools load (8 tools listed):            yes / no
+B. Card renders as a panel:                yes / no / text only
+   As-of date shows 2026-09-30:            yes / no
+   Dark mode works:                        yes / no
+Spot checks 1–4 match:                     1 _ 2 _ 3 _ 4 _
+Anything odd (paste text or screenshot):
+```
+
+## 7. Remote (after a Render deploy)
+
+1. Deploy with the README's "Deploy to Render" button and set `REDHERRING_ALLOWED_HOSTS` to your hostname (e.g. `redherring.onrender.com`).
+2. Open `https://<host>/health`; expect `{"status": "ok", ...}`.
+3. Claude → Settings → Connectors → **Add custom connector** → URL `https://<host>/mcp`.
+4. Repeat steps 4–5 in a new chat. The first call can take ~30 s (the free instance wakes up and downloads filings). If NSE or SEBI blocks the server's IP, the response notes will say which source was unavailable.
