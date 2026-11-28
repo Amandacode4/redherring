@@ -31,7 +31,7 @@ def mini_drhp(tmp_path: Path) -> Path:
         ]
     )
     pages = [
-        "Draft Red Herring Prospectus\nAcme Widgets Limited",
+        "Draft Red Herring Prospectus\nAcme Widgets Limited\nObjects of the Offer\nRisk Factors",
         toc,
         "SECTION II: RISK FACTORS\nWe depend on a few customers.\n"
         "Our top 5 customers are 62% of revenue.\n1",

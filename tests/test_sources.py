@@ -84,6 +84,7 @@ def test_parse_sebi_pdf_url_from_iframe():
         ("Acme Limited - Addendum to the DRHP", (DocType.DRHP, True)),
         ("Acme Limited - RHP", (DocType.RHP, False)),
         ("Acme Limited - Prospectus", (DocType.PROSPECTUS, False)),
+        ("Acme Limited - Corigendum to RHP", (DocType.RHP, True)),
     ],
 )
 def test_classify_title(title, expected):

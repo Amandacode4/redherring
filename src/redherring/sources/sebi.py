@@ -53,7 +53,7 @@ class SebiFiling(BaseModel):
 
 def classify_title(title: str, default: DocType) -> tuple[DocType, bool]:
     t = title.upper()
-    addendum = "ADDENDUM" in t or "CORRIGENDUM" in t
+    addendum = any(w in t for w in ("ADDENDUM", "CORRIGENDUM", "CORIGENDUM"))
     if re.search(r"\bU?DRHP\b|DRAFT RED HERRING", t):
         return DocType.DRHP, addendum
     if re.search(r"\bRHP\b|RED HERRING", t):

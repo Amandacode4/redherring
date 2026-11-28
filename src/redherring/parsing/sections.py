@@ -29,11 +29,17 @@ DRHP_HEADINGS: dict[str, list[str]] = {
         r"MANAGEMENT['’]?S DISCUSSION AND ANALYSIS.*",
     ],
     "litigation": [r"OUTSTANDING LITIGATION(?: AND (?:OTHER )?MATERIAL DEVELOPMENTS)?"],
+    # Later sections, located mainly so the ones above get correct end pages.
+    "government_approvals": [r"GOVERNMENT AND OTHER APPROVALS"],
+    "other_regulatory_disclosures": [r"OTHER REGULATORY AND STATUTORY DISCLOSURES"],
+    "offer_information": [r"TERMS OF THE (?:OFFER|ISSUE)", r"OFFER INFORMATION"],
+    "articles_of_association": [r"MAIN PROVISIONS OF (?:THE )?ARTICLES OF ASSOCIATION"],
+    "material_contracts": [r"MATERIAL CONTRACTS AND DOCUMENTS FOR INSPECTION"],
 }
 
 
 def locate_drhp_sections(pdf: ParsedPdf) -> dict[str, Section]:
-    return split_sections(pdf, DRHP_HEADINGS)
+    return split_sections(pdf, DRHP_HEADINGS, uppercase_only=True)
 
 
 def missing_sections(found: dict[str, Section]) -> list[str]:

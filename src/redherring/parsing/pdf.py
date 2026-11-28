@@ -102,13 +102,16 @@ def is_toc_page(page: PageText, min_toc_lines: int = 5) -> bool:
     return sum(1 for ln in page.lines if _TOC_LINE.match(ln)) >= min_toc_lines
 
 
-def _heading_matches(line: str, patterns: list[re.Pattern[str]]) -> bool:
+def _heading_matches(line: str, patterns: list[re.Pattern[str]], uppercase_only: bool) -> bool:
+    if uppercase_only and line != line.upper():
+        return False
     return any(p.fullmatch(_norm(line)) for p in patterns)
 
 
 def split_sections(
     pdf: ParsedPdf,
     headings: dict[str, list[str]],
+    uppercase_only: bool = False,
 ) -> dict[str, Section]:
     """Locate sections by standalone heading lines.
 
@@ -117,6 +120,9 @@ def split_sections(
         headings: section name -> list of regexes for the heading line (matched against the
             whole line, upper-cased, whitespace-collapsed). An optional "SECTION X:" style
             prefix is allowed automatically.
+        uppercase_only: Only accept heading lines printed in capitals. Offer documents print
+            section headings in caps, while the "Offer Document Summary" near the front
+            repeats the same titles in mixed case as sub-headings.
 
     The first non-TOC page whose line fully matches a heading marks the section start. Each
     section ends on the page before the next located section starts (or the last page).
@@ -130,7 +136,7 @@ def split_sections(
             continue
         for line in page.lines:
             for name, pats in compiled.items():
-                if name not in starts and _heading_matches(line, pats):
+                if name not in starts and _heading_matches(line, pats, uppercase_only):
                     starts[name] = (page.page, line)
 
     ordered = sorted(starts.items(), key=lambda kv: kv[1][0])
