@@ -6,12 +6,10 @@ Tools are thin wrappers; real logic lives in sources/, parsing/ and analysis/.
 
 from __future__ import annotations
 
-from typing import TypeVar
-
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from redherring import concalls, lookup, prospectus
+from redherring import concalls, ipo_money, lookup, prospectus, report_card
 from redherring.models import (
     FindCompanyResult,
     IpoMoneyTrail,
@@ -19,10 +17,8 @@ from redherring.models import (
     PromiseScorecard,
     ProspectusScan,
     ReportCard,
-    ResponseStatus,
     SayVsDo,
     ToneDrift,
-    ToolResponse,
 )
 
 INSTRUCTIONS = """\
@@ -37,15 +33,6 @@ mcp = MCPServer(name="redherring", instructions=INSTRUCTIONS, version="0.1.0")
 
 # All tools only read public filings.
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
-
-_STUB_NOTE = "Stub response: this tool is registered but not implemented yet."
-
-
-T = TypeVar("T", bound=ToolResponse)
-
-
-def _stub(cls: type[T]) -> T:
-    return cls(status=ResponseStatus.NOT_IMPLEMENTED, notes=[_STUB_NOTE])
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -117,14 +104,21 @@ def say_vs_do(company: str) -> SayVsDo:
 
 @mcp.tool(annotations=READ_ONLY)
 def trace_ipo_money(company: str) -> IpoMoneyTrail:
-    """Compare the prospectus's stated objects of the issue with reported utilisation."""
-    return _stub(IpoMoneyTrail)
+    """Compare the prospectus's stated objects of the issue with reported utilisation.
+
+    Uses the Regulation 32 statements of deviation filed each quarter. Notes say when
+    the issue was entirely an offer for sale (nothing to trace) or a table was unreadable.
+    """
+    return ipo_money.trace_ipo_money(company)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def company_report_card(company: str) -> ReportCard:
-    """Combined prospectus risk score, management credibility score and top cited findings."""
-    return _stub(ReportCard)
+    """Combined prospectus risk score, management credibility score and top cited findings.
+
+    Runs every other tool. Scores use simple published formulas (see `notes`).
+    """
+    return report_card.company_report_card(company)
 
 
 def main() -> None:
