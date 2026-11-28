@@ -1,0 +1,241 @@
+"""Pydantic schemas for every MCP tool output.
+
+These shapes are the public interface (README + demo depend on them), so change them
+deliberately. Every finding carries one or more `Citation`s.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+DISCLAIMER = (
+    "RedHerring flags items worth checking; it is not investment advice. "
+    "Verify against the original filings before making any decision."
+)
+
+
+class DocType(StrEnum):
+    DRHP = "drhp"
+    RHP = "rhp"
+    PROSPECTUS = "prospectus"
+    CONCALL_TRANSCRIPT = "concall_transcript"
+    INVESTOR_PRESENTATION = "investor_presentation"
+    QUARTERLY_RESULTS = "quarterly_results"
+    SHAREHOLDING_PATTERN = "shareholding_pattern"
+    PLEDGE_DISCLOSURE = "pledge_disclosure"
+    MONITORING_AGENCY_REPORT = "monitoring_agency_report"
+    DEVIATION_STATEMENT = "deviation_statement"
+
+
+class ResponseStatus(StrEnum):
+    OK = "ok"
+    PARTIAL = "partial"  # some sources failed; see `notes`
+    NOT_IMPLEMENTED = "not_implemented"  # stub, real logic not built yet
+    NOT_FOUND = "not_found"
+
+
+class Severity(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class Citation(BaseModel):
+    source_doc: str = Field(description="Human-readable document name, e.g. 'RHP dated 2024-08-01'")
+    doc_type: DocType
+    page: int | None = Field(default=None, description="1-based page number (prospectus/PDFs)")
+    quarter: str | None = Field(
+        default=None, description="Fiscal quarter, e.g. 'Q2FY25' (concalls)"
+    )
+    url: str | None = None
+
+
+class Document(BaseModel):
+    doc_type: DocType
+    title: str
+    date: dt.date | None = None
+    quarter: str | None = None
+    url: str | None = None
+    local_path: str | None = Field(default=None, description="Path in data/demo or data/cache")
+
+
+class Company(BaseModel):
+    name: str
+    nse_symbol: str | None = None
+    bse_code: str | None = None
+    isin: str | None = None
+    listing_date: dt.date | None = None
+
+
+class ToolResponse(BaseModel):
+    """Fields shared by every tool response."""
+
+    status: ResponseStatus = ResponseStatus.OK
+    notes: list[str] = Field(
+        default_factory=list,
+        description="Degradation notices, e.g. 'BSE fetch failed; used cached copy'",
+    )
+    disclaimer: str = DISCLAIMER
+
+
+# --- find_company ---------------------------------------------------------------------
+
+
+class FindCompanyResult(ToolResponse):
+    company: Company | None = None
+    documents: list[Document] = Field(default_factory=list)
+    candidates: list[Company] = Field(
+        default_factory=list, description="Other matches when the query was ambiguous"
+    )
+
+
+# --- scan_prospectus ------------------------------------------------------------------
+
+
+class RedFlag(BaseModel):
+    id: str = Field(description="Stable check id, e.g. 'profit_without_cash'")
+    title: str
+    severity: Severity
+    finding: str = Field(description="Plain-language explanation")
+    evidence: dict[str, float | str] = Field(
+        default_factory=dict, description="Numbers computed in code that support the finding"
+    )
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class ProspectusScan(ToolResponse):
+    company: Company | None = None
+    document: Document | None = None
+    flags: list[RedFlag] = Field(default_factory=list)
+    checks_run: list[str] = Field(default_factory=list)
+    checks_skipped: dict[str, str] = Field(
+        default_factory=dict, description="check id -> reason it couldn't run"
+    )
+
+
+# --- extract_promises / check_promises ------------------------------------------------
+
+
+class PromiseStatus(StrEnum):
+    KEPT = "kept"
+    MISSED = "missed"
+    DROPPED = "dropped"  # never mentioned again, no outcome reported
+    PENDING = "pending"  # deadline not reached yet
+
+
+class Promise(BaseModel):
+    id: str
+    statement: str = Field(description="Verbatim or near-verbatim quote")
+    metric: str | None = Field(default=None, description="e.g. 'revenue growth', 'EBITDA margin'")
+    target: str | None = Field(default=None, description="e.g. '25%', '₹500 cr'")
+    deadline: str | None = Field(default=None, description="e.g. 'FY26', 'Q3FY25'")
+    speaker: str | None = None
+    quarter: str = Field(description="Quarter of the concall where it was said")
+    citation: Citation
+
+
+class PromiseLedger(ToolResponse):
+    company: Company | None = None
+    quarters: list[str] = Field(default_factory=list)
+    promises: list[Promise] = Field(default_factory=list)
+
+
+class PromiseCheck(BaseModel):
+    promise: Promise
+    status: PromiseStatus
+    evidence: str
+    actual: str | None = Field(default=None, description="Reported outcome, computed in code")
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class PromiseScorecard(ToolResponse):
+    company: Company | None = None
+    checks: list[PromiseCheck] = Field(default_factory=list)
+    counts: dict[PromiseStatus, int] = Field(default_factory=dict)
+
+
+# --- tone_drift -----------------------------------------------------------------------
+
+
+class QuarterTone(BaseModel):
+    quarter: str
+    hedging_score: float = Field(description="Hedging phrases per 1,000 words of mgmt speech")
+    example_phrases: list[str] = Field(default_factory=list)
+    citation: Citation
+
+
+class ToneDrift(ToolResponse):
+    company: Company | None = None
+    quarters: list[QuarterTone] = Field(default_factory=list)
+    trend: str | None = Field(default=None, description="e.g. 'hedging up 2.1x over 6 quarters'")
+
+
+# --- say_vs_do ------------------------------------------------------------------------
+
+
+class InsiderAction(BaseModel):
+    action: str = Field(description="'sell', 'pledge', 'pledge_increase', 'buy', ...")
+    actor: str
+    date: dt.date
+    shares: float | None = None
+    pct_of_equity: float | None = None
+    citation: Citation
+
+
+class Contradiction(BaseModel):
+    statement: str
+    statement_date: dt.date
+    statement_citation: Citation
+    action: InsiderAction
+    days_apart: int
+    explanation: str
+
+
+class SayVsDo(ToolResponse):
+    company: Company | None = None
+    contradictions: list[Contradiction] = Field(default_factory=list)
+    actions_reviewed: int = 0
+
+
+# --- trace_ipo_money ------------------------------------------------------------------
+
+
+class ObjectUtilisation(BaseModel):
+    object: str = Field(description="Stated object of the issue")
+    planned_cr: float | None = Field(default=None, description="₹ crore, per prospectus")
+    utilised_cr: float | None = Field(default=None, description="₹ crore, latest disclosure")
+    deviation_cr: float | None = None
+    planned_by: str | None = None
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class IpoMoneyTrail(ToolResponse):
+    company: Company | None = None
+    fresh_issue_cr: float | None = None
+    ofs_cr: float | None = None
+    objects: list[ObjectUtilisation] = Field(default_factory=list)
+    deviations_reported: list[str] = Field(default_factory=list)
+
+
+# --- company_report_card --------------------------------------------------------------
+
+
+class Finding(BaseModel):
+    source_tool: str
+    summary: str
+    severity: Severity
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class ReportCard(ToolResponse):
+    company: Company | None = None
+    prospectus_risk_score: float | None = Field(
+        default=None, description="0 (clean) to 100 (many serious flags)"
+    )
+    management_credibility_score: float | None = Field(
+        default=None, description="0 (promises rarely kept) to 100 (consistently kept)"
+    )
+    top_findings: list[Finding] = Field(default_factory=list)

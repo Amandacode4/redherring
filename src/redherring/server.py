@@ -1,2 +1,117 @@
+"""RedHerring MCP server: tool registration.
+
+Uses the official `mcp` Python SDK v2, where `FastMCP` was renamed `MCPServer`.
+Tools are thin wrappers; real logic lives in sources/, parsing/ and analysis/.
+"""
+
+from __future__ import annotations
+
+from typing import TypeVar
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
+
+from redherring.models import (
+    FindCompanyResult,
+    IpoMoneyTrail,
+    PromiseLedger,
+    PromiseScorecard,
+    ProspectusScan,
+    ReportCard,
+    ResponseStatus,
+    SayVsDo,
+    ToneDrift,
+    ToolResponse,
+)
+
+INSTRUCTIONS = """\
+RedHerring does forensic due diligence on Indian listed companies. It reads a company's
+IPO prospectus (DRHP/RHP) and its earnings-call transcripts, then reports red flags,
+management promises and whether they were kept, insider actions vs management talk,
+and where IPO money went. Start with `find_company`. Every finding carries a citation;
+quote it. Numbers come from deterministic code. Never turn findings into buy/sell advice.
+"""
+
+mcp = MCPServer(name="redherring", instructions=INSTRUCTIONS, version="0.1.0")
+
+# All tools only read public filings.
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
+
+_STUB_NOTE = "Stub response: this tool is registered but not implemented yet."
+
+
+T = TypeVar("T", bound=ToolResponse)
+
+
+def _stub(cls: type[T]) -> T:
+    return cls(status=ResponseStatus.NOT_IMPLEMENTED, notes=[_STUB_NOTE])
+
+
+@mcp.tool(annotations=READ_ONLY)
+def find_company(query: str) -> FindCompanyResult:
+    """Look up an Indian listed company by name, NSE symbol or BSE code.
+
+    Returns the canonical company record and the documents RedHerring can analyse
+    (prospectus, concall transcripts, shareholding, pledge and utilisation filings).
+    """
+    return _stub(FindCompanyResult)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan:
+    """Scan a company's IPO prospectus (DRHP/RHP) for red flags, with page citations.
+
+    Args:
+        company: Company name or symbol (as resolved by find_company).
+        pdf_path: Optional local path to the prospectus PDF, used if download fails.
+    """
+    return _stub(ProspectusScan)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
+    """Extract forward-looking management promises from recent earnings-call transcripts.
+
+    Args:
+        company: Company name or symbol.
+        quarters: How many recent quarters of concalls to read (default 8).
+    """
+    return _stub(PromiseLedger)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def check_promises(company: str) -> PromiseScorecard:
+    """Mark each extracted promise as kept, missed, dropped or pending, with evidence."""
+    return _stub(PromiseScorecard)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def tone_drift(company: str) -> ToneDrift:
+    """Score hedging language per quarter in concalls and show phrases illustrating the shift."""
+    return _stub(ToneDrift)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def say_vs_do(company: str) -> SayVsDo:
+    """Find bullish concall statements made near promoter selling or share pledging."""
+    return _stub(SayVsDo)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def trace_ipo_money(company: str) -> IpoMoneyTrail:
+    """Compare the prospectus's stated objects of the issue with reported utilisation."""
+    return _stub(IpoMoneyTrail)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def company_report_card(company: str) -> ReportCard:
+    """Combined prospectus risk score, management credibility score and top cited findings."""
+    return _stub(ReportCard)
+
+
 def main() -> None:
-    raise SystemExit("server not implemented yet")
+    mcp.run()  # stdio
+
+
+if __name__ == "__main__":
+    main()
