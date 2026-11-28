@@ -1,0 +1,155 @@
+import datetime as dt
+from pathlib import Path
+
+import pytest
+
+from redherring.models import Company, DocType
+from redherring.sources import cache as cache_mod
+from redherring.sources import exchange, sebi
+from redherring.sources.cache import Cache, Origin, slugify, user_file
+from redherring.sources.http import SourceUnavailable
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+# --- cache ----------------------------------------------------------------------------
+
+
+def test_slugify():
+    assert slugify("Swiggy Limited") == "swiggy"
+    assert slugify("FSN E-Commerce Ventures Ltd.") == "fsn-e-commerce-ventures"
+
+
+def test_cache_downloads_then_reuses(tmp_path):
+    c = Cache(tmp_path)
+    calls = []
+    first = c.fetch("Acme", "rhp", "a.pdf", lambda: calls.append(1) or b"%PDF-1", url="u")
+    again = c.fetch("Acme", "rhp", "a.pdf", lambda: calls.append(1) or b"%PDF-2")
+    assert first.origin == Origin.NETWORK and again.origin == Origin.CACHE
+    assert again.path.read_bytes() == b"%PDF-1" and again.url == "u" and len(calls) == 1
+
+
+def test_cache_falls_back_to_stale_copy_with_note(tmp_path):
+    c = Cache(tmp_path)
+    c.put("Acme", "master", "x.csv", b"old")
+
+    def boom():
+        raise SourceUnavailable("blocked")
+
+    got = c.fetch("Acme", "master", "x.csv", boom, max_age=dt.timedelta(seconds=0))
+    assert got.origin == Origin.CACHE and got.path.read_bytes() == b"old"
+    assert "blocked" in got.note and "cached copy" in got.note
+
+
+def test_cache_raises_when_nothing_cached(tmp_path):
+    def boom():
+        raise SourceUnavailable("blocked")
+
+    with pytest.raises(SourceUnavailable):
+        Cache(tmp_path).fetch("Acme", "rhp", "a.pdf", boom)
+
+
+def test_user_file(tmp_path):
+    p = tmp_path / "x.pdf"
+    p.write_bytes(b"%PDF")
+    assert user_file(str(p)).origin == Origin.USER_FILE
+    with pytest.raises(FileNotFoundError):
+        user_file(str(tmp_path / "missing.pdf"))
+
+
+# --- sebi -----------------------------------------------------------------------------
+
+
+def test_parse_sebi_search_results():
+    body = (FIX / "sebi/search_swiggy_rhp.html").read_text()
+    rows = sebi.parse_search_results(body, DocType.RHP)
+    assert [r.title for r in rows] == ["Swiggy Limited - Addendum to RHP", "Swiggy Limited - RHP"]
+    assert rows[1].date == dt.date(2024, 10, 28)
+    assert rows[1].doc_type == DocType.RHP and not rows[1].is_addendum
+    assert rows[0].is_addendum
+    assert rows[1].detail_url.endswith("swiggy-limited-rhp_88045.html")
+
+
+def test_parse_sebi_pdf_url_from_iframe():
+    url = "https://www.sebi.gov.in/filings/public-issues/nov-2026/x_97166.html"
+    got = sebi.parse_pdf_url((FIX / "sebi/detail_nlc_drhp.html").read_text(), url)
+    assert got == "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1795590337595.pdf"
+
+
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("Acme Limited - DRHP", (DocType.DRHP, False)),
+        ("Acme Limited - UDRHP-1", (DocType.DRHP, False)),
+        ("Acme Limited - Addendum to the DRHP", (DocType.DRHP, True)),
+        ("Acme Limited - RHP", (DocType.RHP, False)),
+        ("Acme Limited - Prospectus", (DocType.PROSPECTUS, False)),
+    ],
+)
+def test_classify_title(title, expected):
+    assert sebi.classify_title(title, DocType.DRHP) == expected
+
+
+# --- exchange -------------------------------------------------------------------------
+
+
+@pytest.fixture
+def companies():
+    return exchange.parse_equity_list((FIX / "nse/EQUITY_L_head.csv").read_text())
+
+
+def test_parse_equity_list(companies):
+    swiggy = next(c for c in companies if c.nse_symbol == "SWIGGY")
+    assert swiggy.name == "Swiggy Limited"
+    assert swiggy.isin == "INE00H001014"
+    assert swiggy.listing_date == dt.date(2024, 11, 13)
+
+
+@pytest.mark.parametrize(
+    "query,symbol",
+    [("SWIGGY", "SWIGGY"), ("swiggy", "SWIGGY"), ("Swiggy Ltd", "SWIGGY"),
+     ("FSN E-Commerce", "NYKAA"), ("INE0V6F01027", "HYUNDAI"), ("ideaforge", "IDEAFORGE")],
+)  # fmt: skip
+def test_match_companies(companies, query, symbol):
+    assert exchange.match_companies(query, companies)[0].nse_symbol == symbol
+
+
+def test_match_companies_no_match(companies):
+    assert exchange.match_companies("zzqqxx", companies) == []
+
+
+@pytest.mark.parametrize(
+    "text,doc_type",
+    [
+        ("Transcript of Earnings Call for Q2FY25", DocType.CONCALL_TRANSCRIPT),
+        ("Investor Presentation", DocType.INVESTOR_PRESENTATION),
+        ("Disclosure under Regulation 31 - pledge of shares", DocType.PLEDGE_DISCLOSURE),
+        ("Monitoring Agency Report for quarter ended Sep 2025", DocType.MONITORING_AGENCY_REPORT),
+        ("Statement of Deviation or Variation", DocType.DEVIATION_STATEMENT),
+        ("Change in Directors", None),
+    ],
+)
+def test_classify_announcement(text, doc_type):
+    assert exchange.classify_announcement(text) == doc_type
+
+
+def test_list_exchange_documents_falls_back_to_manifest(tmp_path, monkeypatch):
+    demo = tmp_path / "acme"
+    demo.mkdir()
+    (demo / "manifest.json").write_text(
+        '{"company": {"name": "Acme Limited", "nse_symbol": "ACME"},'
+        ' "documents": [{"doc_type": "concall_transcript", "title": "Q1FY26 call"},'
+        '               {"doc_type": "rhp", "title": "RHP"}]}'
+    )
+    monkeypatch.setattr(cache_mod, "DEMO_DIR", tmp_path)
+    monkeypatch.setattr(
+        exchange, "load_demo_manifests", lambda: cache_mod.load_demo_manifests(tmp_path)
+    )
+
+    def blocked(symbol):
+        raise SourceUnavailable("Akamai 403")
+
+    monkeypatch.setattr(exchange, "fetch_nse_announcements", blocked)
+    docs, notes = exchange.list_exchange_documents(Company(name="Acme Limited", nse_symbol="ACME"))
+    assert [d.title for d in docs] == ["Q1FY26 call"]  # SEBI docs excluded
+    assert any("Akamai" in n for n in notes) and any("demo" in n for n in notes)
