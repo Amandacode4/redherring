@@ -42,6 +42,8 @@ def test_hyundai():
     d = _parsed("hyundai-motor-india")
     assert d.offer.fresh_issue_cr == 0 and d.offer.ofs_cr == pytest.approx(27855.683)
     assert (d.promoter.pre_pct, d.promoter.post_pct) == (100.0, 82.5)
+    # litigation counts carry footnote marks ("134@", "1,052^") in the summary table
+    assert (d.litigation.cases, round(d.litigation.amount_cr, 1)) == (1199, 6243.1)
     labels = list(d.financials.items["revenue"].values)
     assert labels[:3] == ["3M to 2024-06-30", "3M to 2023-06-30", "FY2024"]
 

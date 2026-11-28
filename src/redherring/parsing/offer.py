@@ -327,7 +327,7 @@ class LitigationSummary(Cited):
     amount_cr: float
 
 
-_LIT_TOK = re.compile(r"^(nil|na|n\.a\.|-|\d[\d,]*(?:\.\d+)?)[*#^]*$", re.I)
+_LIT_TOK = re.compile(r"^(nil|na|n\.a\.|-|\d[\d,]*(?:\.\d+)?)[*#^@$†‡]*$", re.I)
 
 
 def litigation_summary(pdf: ParsedPdf, sections: dict[str, Section]) -> LitigationSummary | None:
@@ -355,10 +355,11 @@ def litigation_summary(pdf: ParsedPdf, sections: dict[str, Section]) -> Litigati
         rows += 1
         *counts, amt = run
         for c in counts:
-            if re.fullmatch(r"\d+", c.replace(",", "")):
-                cases += int(c.replace(",", ""))
+            c = c.rstrip("*#^@$†‡").replace(",", "")
+            if re.fullmatch(r"\d+", c):
+                cases += int(c)
         if re.match(r"\d", amt):
-            amount += _num(amt.rstrip("*#^"))
+            amount += _num(amt.rstrip("*#^@$†‡"))
     if rows == 0:
         return None
     p = blk.start_page
