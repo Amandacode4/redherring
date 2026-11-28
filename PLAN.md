@@ -3,13 +3,16 @@
 Tick items as they're done. Each phase ends with something that works end to end, so there's always a submittable version.
 
 ## Phase 1 — Foundations (Nov 28–29)
-- [ ] `uv` project, `pyproject.toml`, ruff, pytest, `.gitignore` (data/cache)
-- [ ] FastMCP server with all 8 tools stubbed, returning typed placeholder responses
+- [x] `uv` project, `pyproject.toml`, ruff, pytest, `.gitignore` (data/cache)
+- [x] FastMCP server with all 8 tools stubbed, returning typed placeholder responses
 - [ ] Connect the stub server to Claude Desktop and confirm the tools show up
-- [ ] `parsing/pdf.py`: text extraction with page map + section splitter
-- [ ] `sources/sebi.py` + `sources/exchange.py` with local-PDF fallback and cache
-- [ ] Pick **4 demo companies** (mix: 1–2 recent IPOs, 1–2 listed 2–3 years ago with several concalls). Save their docs to `data/demo/`
-- **Done when:** `find_company` returns real document lists for the demo set
+- [x] `parsing/pdf.py`: text extraction with page map + section splitter
+- [x] `sources/sebi.py` + `sources/exchange.py` with local-PDF fallback and cache
+- [x] Pick **4 demo companies** (mix: 1–2 recent IPOs, 1–2 listed 2–3 years ago with several concalls). Save their docs to `data/demo/`
+- **Done when:** `find_company` returns real document lists for the demo set ✅ (Nov 28)
+- Notes: demo set = Ola Electric, Hyundai Motor India, ideaForge, DOMS. mcp SDK is v2
+  (`MCPServer`, formerly FastMCP). NSE announcements work live; BSE API is blocked (403).
+  RHPs are 7–30 MB, so they stay in `data/cache/`, not `data/demo/`.
 
 ## Phase 2 — Prospectus scanner (Nov 30–Dec 1)
 - [ ] `parsing/financials.py`: pull 3-year P&L, cash flow, balance sheet from the DRHP
