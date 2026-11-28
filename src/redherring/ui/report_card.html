@@ -168,7 +168,7 @@
     // Tone
     const tone = d.tone || [];
     if (tone.length) {
-      app.append($("h2", {}, "Hedging language per 1,000 words"));
+      app.append($("h2", {}, "Cautious-language index (weighted hedges per 1,000 words)"));
       const max = Math.max(...tone.map(t => t.hedging_score), 1);
       const row = $("div", {class: "timeline"});
       tone.forEach(t => row.append($("div", {class: "q"},

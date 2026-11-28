@@ -67,7 +67,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         notes.append(f"Credibility score based on {resolved} promises with a known outcome.")
 
     tone = concalls.tone_drift(query, cache=cache)
-    if tone.trend and tone.trend.startswith("Hedging up"):
+    if tone.trend and " rose " in tone.trend:
         findings.append(
             Finding(
                 source_tool="tone_drift",

@@ -129,8 +129,8 @@ def tone_drift(query: str, quarters: int | None = None, cache: Cache | None = No
         trend=trend_summary(q),
         notes=notes
         + [
-            "Score = hedging phrases (e.g. 'challenging', 'headwinds', 'subject "
-            "to', 'delayed') per 1,000 words of management speech."
+            "Cautious-language index: weighted hedges per 1,000 words of management speech. "
+            "Keyword-based; read the example sentences.",
         ],
     )
 

@@ -168,7 +168,10 @@ class PromiseScorecard(ToolResponse):
 
 class QuarterTone(BaseModel):
     quarter: str
-    hedging_score: float = Field(description="Hedging phrases per 1,000 words of mgmt speech")
+    hedging_score: float = Field(
+        description="Cautious-language index: weighted hedges per 1,000 words of management "
+        "speech (field name kept for compatibility)"
+    )
     example_phrases: list[str] = Field(default_factory=list)
     citation: Citation
 
@@ -176,7 +179,9 @@ class QuarterTone(BaseModel):
 class ToneDrift(ToolResponse):
     company: Company | None = None
     quarters: list[QuarterTone] = Field(default_factory=list)
-    trend: str | None = Field(default=None, description="e.g. 'hedging up 2.1x over 6 quarters'")
+    trend: str | None = Field(
+        default=None, description="e.g. 'Cautious-language index rose from 1.2 to 3.0 ...'"
+    )
 
 
 # --- say_vs_do ------------------------------------------------------------------------

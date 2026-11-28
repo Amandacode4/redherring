@@ -144,7 +144,7 @@ def test_hedge_score_and_trend():
         QuarterTone(quarter=f"Q{i}FY26", hedging_score=s, citation=c)
         for i, s in enumerate([1, 1, 3, 3], 1)
     ]
-    assert trend_summary(qs).startswith("Hedging up 3.0x")
+    assert trend_summary(qs).startswith("Cautious-language index rose from 1.0 to 3.0")
 
 
 def test_say_vs_do():
@@ -288,3 +288,20 @@ def test_sequential_growth_not_compared_with_yoy_target():
     [p] = P.extract_promises("Acme", [said])
     r = P.check_promise(p, "Acme", [said, later], dt.date(2026, 11, 28))
     assert r.status != PromiseStatus.MISSED
+
+
+def test_tone_resolution_and_context():
+    from redherring.analysis.tone import sentence_score
+
+    assert sentence_score("Most of the service challenges are now behind us.") == 0
+    assert sentence_score("Many people on this call might not have heard us in our roadshows.") == 0
+    assert sentence_score("Visibility is limited and it is difficult to predict demand.") == 4
+    assert sentence_score("We may be making forward- looking statements.") >= 0  # filtered upstream
+    t = T(
+        "Q1FY26",
+        "We may be making some forward- looking statements with uncertainties.",
+        "It is too early to say how demand will behave.",
+        "Fine. " * 60,
+    )
+    _, examples, _ = hedge_score(t)
+    assert examples == ["It is too early to say how demand will behave."]
