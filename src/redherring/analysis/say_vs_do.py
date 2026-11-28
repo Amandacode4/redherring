@@ -29,7 +29,9 @@ BULLISH = re.compile(
     r"(?:we are|we're) (?:very )?(?:well )?positioned|significant(?:ly)? (?:grow|growth|scale)|"
     r"turn(?:ed)? the corner|inflection|profitab\w+ (?:soon|shortly|this year|next quarter))\b"
 )
-_DISCLAIMER = re.compile(r"(?i)forward[- ]looking|safe harbo|cautious")  # hedged != bullish
+_DISCLAIMER = re.compile(
+    r"(?i)forward[-\s]*looking|safe[-\s]*harbo|cautious|\b(would|means|if)\b"
+)  # hedged or hypothetical != confident
 WINDOW_DAYS = 90
 
 
@@ -82,7 +84,41 @@ _PLEDGE_CREATE = re.compile(r"(?i)creation of pledge|pledge of shares|invocation
 _SALE = re.compile(r"(?i)\b(sale|sold|disposal|dispos\w+|offload\w*)\b")
 
 
-def announcement_actions(docs: list[Document]) -> list[InsiderAction]:
+_PLEDGE_WORDS = re.compile(r"(?i)\b(pledg\w*|encumbrance|non-disposal undertaking|NDU)\b")
+_PURPOSE_WORDS = re.compile(
+    r"(?i)\b(to fund|to secure|solely|purpose|in order to|to participate|"
+    r"no shares are being sold)\b"
+)
+
+
+def pledge_purpose(text: str) -> str | None:
+    """The filing's own words on why shares were pledged, quoted verbatim (excerpted
+    around the purpose phrase when the legal sentence is long)."""
+    flat = re.sub(r"\s+", " ", text)
+    quotes = []
+    for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z“\"(])", flat):
+        if not _PLEDGE_WORDS.search(sent):
+            continue
+        m = _PURPOSE_WORDS.search(sent)
+        if not m:
+            continue
+        lo = max(0, m.start() - 140)
+        excerpt = sent[lo:].strip()
+        if "“" in excerpt[: m.start() - lo]:  # start at the quoted company statement
+            excerpt = excerpt[excerpt.index("“") :]
+        elif lo:
+            excerpt = "…" + excerpt
+        quotes.append(excerpt if len(excerpt) <= 320 else excerpt[:317] + "…")
+    if not quotes:
+        return None
+    return " ".join(dict.fromkeys(quotes[:2]))
+
+
+def announcement_actions(
+    docs: list[Document], texts: dict[str, str] | None = None
+) -> list[InsiderAction]:
+    """Pledge and sale disclosures. `texts` maps a filing URL to its text, used to quote
+    the stated purpose of a pledge."""
     out = []
     for d in docs:
         if d.date is None:
@@ -97,11 +133,13 @@ def announcement_actions(docs: list[Document]) -> list[InsiderAction]:
             action = "sell"
         else:
             continue
+        detail = pledge_purpose((texts or {}).get(d.url or "", "")) if action != "sell" else None
         out.append(
             InsiderAction(
                 action=action,
                 actor="Promoter (per exchange filing)",
                 date=d.date,
+                detail=detail,
                 citation=Citation(source_doc=d.title, doc_type=d.doc_type, url=d.url),
             )
         )
@@ -148,8 +186,10 @@ def find_contradictions(
                 what, caveat = (
                     f"a promoter pledge was disclosed on {a.date}",
                     (
-                        " A pledge is borrowing against shares, not a sale, but signals the "
-                        "promoter needs liquidity."
+                        f' The filing states: "{a.detail}"'
+                        if a.detail
+                        else " A pledge is borrowing against shares, not a sale; the filing "
+                        "doesn't state a purpose."
                     ),
                 )
             else:

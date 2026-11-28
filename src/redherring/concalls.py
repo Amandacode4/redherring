@@ -135,6 +135,32 @@ def tone_drift(query: str, quarters: int | None = None, cache: Cache | None = No
     )
 
 
+def _filing_texts(company: Company, docs: list, cache: Cache) -> dict[str, str]:
+    """Text of pledge / insider filings (cached), so their stated purpose can be quoted."""
+    import re
+
+    from redherring.models import DocType
+    from redherring.parsing.pdf import extract_pages
+    from redherring.sources.http import new_client, request
+
+    out: dict[str, str] = {}
+    for d in docs:
+        if d.doc_type not in (DocType.PLEDGE_DISCLOSURE, DocType.INSIDER_DISCLOSURE) or not d.url:
+            continue
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
+
+        def _get(u: str = d.url) -> bytes:
+            with new_client() as c:
+                return request(c, "GET", u).content
+
+        try:
+            f = cache.fetch(company.name, "insider_filings", name, _get, url=d.url)
+            out[d.url] = extract_pages(f.path).text_range(1, 5)
+        except Exception:  # noqa: BLE001 - a missing filing just means no quoted purpose
+            continue
+    return out
+
+
 def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = None) -> SayVsDo:
     cache = cache or Cache()
     company, ts, notes = _transcripts(query, quarters, cache)
@@ -151,7 +177,7 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
         except SourceUnavailable as e:
             notes.append(f"Shareholding history unavailable ({e}).")
         docs, _ = exchange.list_exchange_documents(company, cache)
-        actions += announcement_actions(docs)
+        actions += announcement_actions(docs, _filing_texts(company, docs, cache))
         allotments = [
             d
             for d in exchange.raw_announcements(company.nse_symbol, cache)

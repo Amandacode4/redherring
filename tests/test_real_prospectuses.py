@@ -58,4 +58,4 @@ def test_doms():
     d = _parsed("doms-industries")
     assert d.financials.items["cfo"].values["FY2023"] == pytest.approx(173.263)
     assert d.offer.ofs_cr == pytest.approx(850.0)
-    assert d.promoter.post_pct == pytest.approx(74.98)
+    assert (d.promoter.pre_pct, d.promoter.post_pct) == (100.0, 74.96)

@@ -296,8 +296,10 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
         )
 
     if skipped_q:
-        notes.append(f"Utilisation history omits {', '.join(skipped_q)}: a row of that report "
-                     "couldn't be read, so its total would be understated.")
+        notes.append(
+            f"Utilisation history omits {', '.join(skipped_q)}: a row of that report "
+            "couldn't be read, so its total would be understated."
+        )
 
     # --- Reg 32 deviation statements -------------------------------------------------------
     statements = load_deviation_statements(company, cache, notes)

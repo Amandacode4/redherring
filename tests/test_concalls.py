@@ -305,3 +305,30 @@ def test_tone_resolution_and_context():
     )
     _, examples, _ = hedge_score(t)
     assert examples == ["It is too early to say how demand will behave."]
+
+
+def test_pledge_purpose_is_quoted_from_the_filing():
+    from redherring.analysis.say_vs_do import pledge_purpose
+
+    text = (
+        "CIN - L74 Annexure - A Company Statement: “Ola Electric promoter X has pledged "
+        "4.32% stake in the company, to participate in the rights issue. This pledge is "
+        "solely to fund his subscription to the issue; no shares are being sold."
+    )
+    q = pledge_purpose(text)
+    assert q.startswith("“Ola Electric promoter") and "solely to fund" in q
+    assert pledge_purpose("Board meeting outcome. Dividend declared.") is None
+
+
+def test_hypothetical_is_not_a_confident_statement():
+    from redherring.analysis.say_vs_do import bullish_statements
+
+    t = T(
+        "Q3FY26",
+        "Our breakeven reduces, which means we would be very confident of profits.",
+        "We are very confident about demand this year.",
+        date=dt.date(2026, 2, 13),
+    )
+    assert [s for s, _ in bullish_statements(t)] == [
+        "We are very confident about demand this year."
+    ]

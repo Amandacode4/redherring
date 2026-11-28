@@ -170,6 +170,7 @@ def promoter_holding(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHo
     if not blk:
         return None
     scope: str | None = None  # "in" (promoter / group), "out" (others), None (no headers)
+    saw_out = False
     saw_header = False
     pre = post = 0.0
     post_seen = False
@@ -186,6 +187,7 @@ def promoter_holding(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHo
             r"(?i)^(investor|other|public|selling shareholders|shareholders other|non-promoter)", s
         ) and not _HOLD_ROW.search(s):
             scope, saw_header = "out", True
+            saw_out = True
             continue
         m = _HOLD_ROW.search(s)
         if not m:
@@ -204,6 +206,10 @@ def promoter_holding(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHo
             post += pct(m[4])
             post_seen = True
     page = blk.start_page
+    # Quote the document's own Total when it covers exactly the promoter rows (no other
+    # shareholders in the table): summing rounded rows drifts (99.99 vs the stated 100.00).
+    if total and saw_header and not saw_out:
+        saw_header = False
     if not saw_header:
         if not total:
             return None

@@ -193,6 +193,9 @@ class InsiderAction(BaseModel):
     date: dt.date
     shares: float | None = None
     pct_of_equity: float | None = None
+    detail: str | None = Field(
+        default=None, description="Stated purpose or terms, quoted from the filing"
+    )
     citation: Citation
 
 
