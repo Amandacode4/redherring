@@ -504,3 +504,23 @@ def offer_price(pdf: ParsedPdf) -> float | None:
         if m := _DEFINED.search(text):
             price = _num(m[1])
     return price
+
+
+# --- lender detection -----------------------------------------------------------------
+
+_LENDER = re.compile(
+    r"(?i)\b(non[- ]banking financial company|nbfc|housing finance company|hfcs?|"
+    r"small finance bank|microfinance institution|nbfc-mfi|scheduled commercial bank)\b"
+)
+
+
+def is_lender(pdf: ParsedPdf, sections: dict[str, Section]) -> bool:
+    """True when the issuer describes itself as a bank, NBFC or housing finance company.
+
+    For lenders, loans given out are operating cash outflows, so negative operating cash
+    flow is normal and the profit-vs-cash check does not apply.
+    """
+    sec = sections.get("our_business")
+    pages = range(sec.start_page, min(sec.end_page, sec.start_page + 3) + 1) if sec else range(1, 6)
+    text = " ".join(pdf.page(p).text for p in pages)
+    return len(_LENDER.findall(text)) >= 2

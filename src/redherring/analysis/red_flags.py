@@ -42,6 +42,7 @@ class ProspectusData(BaseModel):
     rpt: RelatedPartySummary | None = None
     concentration: list[Concentration] = Field(default_factory=list)
     offer_price: float | None = Field(default=None, description="₹ per share, final prospectus")
+    is_lender: bool = Field(default=False, description="Bank / NBFC / housing finance issuer")
 
     def cite(self, item: Cited | LineItem) -> Citation:
         return Citation(
@@ -78,6 +79,12 @@ def _period_sort_key(label: str) -> str:
 
 def profit_without_cash(d: ProspectusData) -> CheckResult:
     cid = "profit_without_cash"
+    if d.is_lender:
+        return CheckResult(
+            check_id=cid,
+            skipped="Issuer is a lender: lending shows up as "
+            "operating cash outflow, so this check does not apply.",
+        )
     pat, cfo = d.financials.fy("pat"), dict(d.financials.fy("cfo"))
     if not pat or not cfo:
         return CheckResult(check_id=cid, skipped="Profit or operating cash flow not found.")

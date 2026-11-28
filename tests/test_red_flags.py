@@ -221,3 +221,10 @@ def test_no_advice_language():
     text = rf.ofs_share(data(offer=o)).flag.finding.lower()
     for word in ("buy", "sell ", "avoid", "invest in"):
         assert word not in text
+
+
+def test_profit_without_cash_skipped_for_lenders():
+    d = data(fin={"pat": [10, 20, 30], "cfo": [-50, -80, -120]})
+    d.is_lender = True
+    r = rf.profit_without_cash(d)
+    assert r.flag is None and "lender" in r.skipped
