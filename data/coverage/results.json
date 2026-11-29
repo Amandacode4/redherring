@@ -1,0 +1,87 @@
+{
+  "SWIGGY": {
+    "symbol": "SWIGGY",
+    "errors": [],
+    "timings": {
+      "find_company": 26.0,
+      "scan_prospectus": 8.7,
+      "check_promises": 0.3,
+      "tone_drift": 0.2,
+      "say_vs_do": 0.2,
+      "trace_ipo_money": 0.1,
+      "report_card": 0.9
+    },
+    "company": "Swiggy Limited",
+    "documents": {
+      "NSE: concall_transcript": 9,
+      "NSE: monitoring_agency_report": 8,
+      "NSE: quarterly_results": 8,
+      "NSE: insider_disclosure": 9,
+      "NSE: investor_presentation": 2,
+      "NSE: deviation_statement": 1,
+      "company website: shareholding_pattern": 2,
+      "company website: concall_transcript": 31,
+      "company website: quarterly_results": 18,
+      "company website: monitoring_agency_report": 4,
+      "company website: investor_presentation": 1
+    },
+    "website": "www.swiggy.com",
+    "prospectus": "Swiggy Limited - Prospectus",
+    "flags": [
+      "medium: Most of the issue is existing shareholders selling"
+    ],
+    "checks_skipped": [
+      "promoter_drop",
+      "concentration"
+    ],
+    "promises": {
+      "unverified": 1
+    },
+    "tone_quarters": 9,
+    "say_vs_do": [],
+    "no_promoter": true,
+    "money_as_of": "2026-09-30",
+    "money_status": "ok",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Mostly changed",
+      "insiders: Not applicable",
+      "prospectus: Low"
+    ],
+    "total_s": 36.3
+  },
+  "ETERNAL": {
+    "symbol": "ETERNAL",
+    "errors": [],
+    "timings": {
+      "find_company": 0.0,
+      "scan_prospectus": 0.0,
+      "check_promises": 0.2,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.2,
+      "trace_ipo_money": 0.0,
+      "report_card": 0.6
+    },
+    "company": "ETERNAL LIMITED",
+    "documents": {},
+    "website": null,
+    "prospectus": null,
+    "flags": [],
+    "checks_skipped": [],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: Not enough data"
+    ],
+    "total_s": 1.1
+  }
+}

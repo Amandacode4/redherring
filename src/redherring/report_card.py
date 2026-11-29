@@ -139,12 +139,14 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
     meaning = V.what_it_means(vs, gap, thumbs)
     to_check = V.what_to_check(vs, minfo, card, svd, scan)
     plain = V.plain_findings(scan, card, svd, money, mv.reason if minfo.get("cuts") else None)
-    if tone.trend:
-        meaning.append(
-            "Tone of the calls (a weak, keyword-based signal): "
-            + tone.trend[0].lower()
-            + tone.trend[1:]
-        )
+    if tone.trend and len(tone.quarters) >= 4:
+        q = tone.quarters
+        first = (q[0].hedging_score + q[1].hedging_score) / 2
+        last = (q[-2].hedging_score + q[-1].hedging_score) / 2
+        way = "more" if last > first * 1.5 else "less" if last < first * 0.67 else "about as"
+        meaning.append(f"Tone (a weak, keyword-based signal): management now sounds {way} "
+                       "cautious on calls than when it listed.")  # fmt: skip
+
     # Say when any part came from the bundled snapshot or a stale cache (live fetch failed).
     # That is a successful fallback, not a partial result.
     fallbacks = {n for x in (scan, card, tone, svd, money) for n in x.notes

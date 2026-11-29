@@ -91,7 +91,8 @@ def _svd(sev, reason=None, no_promoter=False):
                       detail="NSE deals: 2025-12-16 BHAVISH AGGARWAL sold 1 at ₹1 (bulk)",
                       citation=C)  # fmt: skip
     c = Contradiction(statement="s", statement_date=dt.date(2026, 2, 13), statement_citation=C,
-                      action=a, explanation="e", severity=sev, label="shares sold", days_apart=44)  # fmt: skip
+                      action=a, explanation="e", severity=sev, label="shares sold",
+                      days_apart=44)  # fmt: skip
     return SayVsDo(contradictions=[c], actions_reviewed=3, no_promoter=no_promoter)
 
 
