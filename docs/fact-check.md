@@ -83,7 +83,7 @@ Rules are in `analysis/say_vs_do.py::severity_for`; the promoter-group share cou
 | ideaForge | 49 | not scored (1 resolved) | 1 / 0 / 0 / 1 | Jun 30, 2025 (100% used) |
 | DOMS | 61 | 100 (6 of 6) | 6 / 0 / 5 / 15 | Jun 30, 2026 (100% used) |
 
-Report-card timing on the bundled snapshot / warm cache (local, Apple Silicon): Ola 0.4 s, Hyundai 0.1 s, ideaForge 0.3 s, DOMS 0.7 s.
+Report-card timing on the bundled snapshot / warm cache (local, Apple Silicon): Ola 0.4 s, Hyundai 0.1 s, ideaForge 0.3 s, DOMS 0.7 s. Hosted (Render free plan, commit e6c8a3b, over MCP from India, 2026-11-29): Ola 12.4 s, Hyundai 14.7 s, ideaForge 17.1 s, DOMS 23.4 s, all served from the bundled snapshot with identical results. CI (`docker` workflow, NSE blocked): 8–17 s.
 
 ## What could not be verified
 
