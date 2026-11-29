@@ -196,6 +196,7 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
             rows, note = exchange.fetch_shareholding(company.nse_symbol, cache)
             if note:
                 notes.append(note)
+            exchange.shareholding_counts(company.nse_symbol, rows, cache)
             pts = [ShareholdingPoint(**r) for r in rows]
             actions += stake_actions(pts, company.nse_symbol)
         except SourceUnavailable as e:

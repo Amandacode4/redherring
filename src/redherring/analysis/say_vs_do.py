@@ -19,7 +19,14 @@ import re
 from pydantic import BaseModel
 
 from redherring.analysis.promises import cite, sentences
-from redherring.models import Citation, Contradiction, DocType, Document, InsiderAction
+from redherring.models import (
+    Citation,
+    Contradiction,
+    DocType,
+    Document,
+    InsiderAction,
+    Severity,
+)
 from redherring.parsing.transcript import Transcript
 
 BULLISH = re.compile(
@@ -39,6 +46,8 @@ class ShareholdingPoint(BaseModel):
     date: dt.date
     promoter_pct: float
     url: str | None = None
+    promoter_shares: int | None = None
+    total_shares: int | None = None
 
 
 def bullish_statements(t: Transcript, min_hits: int = 1) -> list[tuple[str, int]]:
@@ -58,30 +67,91 @@ def bullish_statements(t: Transcript, min_hits: int = 1) -> list[tuple[str, int]
 
 
 def stake_actions(points: list[ShareholdingPoint], symbol: str) -> list[InsiderAction]:
+    """Falls in promoter-group holding between consecutive filings, split into the part
+    explained by dilution (same promoter shares, more shares outstanding) and the part
+    from promoter shares actually going down (sold or transferred)."""
     pts = sorted(points, key=lambda p: p.date)
     out = []
     for prev, cur in zip(pts, pts[1:], strict=False):
         drop = round(prev.promoter_pct - cur.promoter_pct, 2)
-        if drop >= 0.1:
-            out.append(
-                InsiderAction(
-                    action="promoter_stake_decrease",
-                    actor="Promoter & promoter group",
-                    date=cur.date,
-                    pct_of_equity=drop,
-                    citation=Citation(
-                        source_doc=f"{symbol} shareholding pattern as of {cur.date} "
-                        f"(promoter {prev.promoter_pct}% → {cur.promoter_pct}%)",
-                        doc_type=DocType.SHAREHOLDING_PATTERN,
-                        url=cur.url,
-                    ),
+        if drop < 0.1:
+            continue
+        sold = dil = None
+        detail = None
+        if prev.promoter_shares and cur.promoter_shares and cur.total_shares:
+            fewer = max(0, prev.promoter_shares - cur.promoter_shares)
+            sold = round(100 * fewer / cur.total_shares, 2)
+            dil = round(max(0.0, drop - sold), 2)
+            shares = f"promoter-group shares {prev.promoter_shares:,} → {cur.promoter_shares:,}"
+            if sold < 0.05:
+                detail = (
+                    f"All of it is dilution: {shares} (not fewer) while total shares rose "
+                    f"to {cur.total_shares:,}."
                 )
+            elif dil < 0.05:
+                detail = (
+                    f"None of it is dilution: {shares}, i.e. {sold:.2f} pp of the company "
+                    "sold or transferred by the promoter group."
+                )
+            else:
+                detail = (
+                    f"{dil:.2f} pp of the {drop:.2f} pp fall is dilution from new shares and "
+                    f"{sold:.2f} pp is fewer promoter shares ({shares})."
+                )
+        out.append(
+            InsiderAction(
+                action="promoter_stake_decrease",
+                actor="Promoter & promoter group",
+                date=cur.date,
+                pct_of_equity=drop,
+                sold_pct=sold,
+                dilution_pct=dil,
+                detail=detail,
+                citation=Citation(
+                    source_doc=f"{symbol} shareholding pattern as of {cur.date} "
+                    f"(promoter {prev.promoter_pct}% → {cur.promoter_pct}%)",
+                    doc_type=DocType.SHAREHOLDING_PATTERN,
+                    url=cur.url,
+                ),
             )
+        )
     return out
 
 
 _PLEDGE_CREATE = re.compile(r"(?i)creation of pledge|pledge of shares|invocation|encumbrance")
 _SALE = re.compile(r"(?i)\b(sale|sold|disposal|dispos\w+|offload\w*)\b")
+_BENIGN_PLEDGE = re.compile(
+    r"(?i)\b(rights issue|subscription|to participate|no shares are being sold|"
+    r"to secure[^.]{0,120}\b(debentures|loan|borrowing|facility)|non-disposal undertaking)\b"
+)
+
+
+def severity_for(action: InsiderAction) -> tuple[Severity, str]:
+    """Severity rules for say-vs-do findings (documented in CLAUDE.md, tested):
+
+    - pledge invoked by the lender: HIGH ('pledge invoked')
+    - pledge whose filing states its purpose (rights-issue subscription, securing a
+      group company's borrowing): LOW ('explained by filing'); otherwise MEDIUM
+    - promoter stake fall with share counts known: unexplained (sold) part >= 2 pp HIGH,
+      >= 0.25 pp MEDIUM, else LOW; fully explained by dilution: LOW ('dilution, not selling')
+    - stake fall without share counts: MEDIUM ('selling or dilution: unknown')
+    - sale disclosure: MEDIUM ('shares sold')
+    """
+    if action.action == "pledge_invocation":
+        return Severity.HIGH, "pledge invoked"
+    if action.action == "pledge":
+        if action.detail and _BENIGN_PLEDGE.search(action.detail):
+            return Severity.LOW, "explained by filing"
+        return Severity.MEDIUM, "pledge, purpose not stated"
+    if action.action == "promoter_stake_decrease":
+        if action.sold_pct is None:
+            return Severity.MEDIUM, "selling or dilution: unknown"
+        if action.sold_pct < 0.05:
+            return Severity.LOW, "dilution, not selling"
+        if action.sold_pct >= 2:
+            return Severity.HIGH, "shares sold"
+        return (Severity.MEDIUM if action.sold_pct >= 0.25 else Severity.LOW), "shares sold"
+    return Severity.MEDIUM, "shares sold"
 
 
 _PLEDGE_WORDS = re.compile(r"(?i)\b(pledg\w*|encumbrance|non-disposal undertaking|NDU)\b")
@@ -176,12 +246,15 @@ def find_contradictions(
                     f"promoter holding fell {a.pct_of_equity:.2f} percentage points in the "
                     f"quarter to {a.date}"
                 )
-                caveat = (
-                    " An allotment of shares was announced in the same quarter, so part "
-                    "or all of this may be dilution rather than selling."
-                    if dil
-                    else " Could be selling or dilution; check the SAST and allotment filings."
-                )
+                if a.detail:  # share counts known: say exactly how much was dilution
+                    caveat = " " + a.detail
+                elif dil:
+                    caveat = (
+                        " An allotment of shares was announced in the same quarter, so "
+                        "part or all of this may be dilution rather than selling."
+                    )
+                else:
+                    caveat = " Could be selling or dilution; check the SAST and allotment filings."
             elif a.action.startswith("pledge"):
                 what, caveat = (
                     f"a promoter pledge was disclosed on {a.date}",
@@ -199,15 +272,18 @@ def find_contradictions(
             else:
                 what, caveat = f"a promoter sale was disclosed on {a.date}", ""
             when = "after" if days >= 0 else "before"
+            sev, label = severity_for(a)
             out.append(
                 Contradiction(
+                    severity=sev,
+                    label=label,
                     statement=stmt,
                     statement_date=t.call_date,
                     statement_citation=cite(company_name, t, page),
                     action=a,
                     days_apart=days,
-                    explanation=f"On the {t.quarter} call ({t.call_date}) management sounded "
-                    f"confident; {abs(days)} days {when} that, {what}.{caveat}",
+                    explanation=f"[{label}] On the {t.quarter} call ({t.call_date}) management "
+                    f"sounded confident; {abs(days)} days {when} that, {what}.{caveat}",
                 )
             )
     # one row per action: the closest call

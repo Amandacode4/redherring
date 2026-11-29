@@ -12,7 +12,7 @@ from redherring.analysis.say_vs_do import (
     stake_actions,
 )
 from redherring.analysis.tone import hedge_score, trend_summary
-from redherring.models import Citation, DocType, Document, PromiseStatus, QuarterTone
+from redherring.models import Citation, DocType, Document, PromiseStatus, QuarterTone, Severity
 from redherring.parsing.transcript import (
     Transcript,
     Turn,
@@ -338,3 +338,78 @@ def test_every_scored_quarter_has_examples():
     t = T("Q2FY26", "Demand softness persisted this quarter. " + "Fine. " * 80)
     score, examples, _ = hedge_score(t)
     assert score > 0 and examples == ["Demand softness persisted this quarter."]
+
+
+# --- say vs do severity rules ---------------------------------------------------------
+
+
+def _pts(*rows):
+    return [ShareholdingPoint(date=d, promoter_pct=p, promoter_shares=s, total_shares=t)
+            for d, p, s, t in rows]  # fmt: skip
+
+
+def test_dilution_vs_selling_split_and_severity():
+    from redherring.analysis.say_vs_do import severity_for
+
+    # same promoter shares, more shares outstanding: pure dilution
+    [a] = stake_actions(
+        _pts(
+            (dt.date(2026, 3, 31), 34.59, 1_525_871_897, 4_410_829_885),
+            (dt.date(2026, 6, 30), 32.97, 1_525_871_897, 4_628_408_313),
+        ),
+        "X",
+    )
+    assert a.sold_pct == 0.0 and a.dilution_pct == 1.62
+    assert severity_for(a) == (Severity.LOW, "dilution, not selling")
+    # fewer promoter shares, total unchanged: selling
+    [b] = stake_actions(
+        _pts(
+            (dt.date(2026, 3, 31), 70.39, 42_717_319, 60_688_336),
+            (dt.date(2026, 6, 30), 63.39, 38_469_135, 60_688_336),
+        ),
+        "X",
+    )
+    assert b.sold_pct == 7.0 and severity_for(b) == (Severity.HIGH, "shares sold")
+    assert "None of it is dilution" in b.detail
+    # no counts: can't tell
+    [c] = stake_actions(
+        [
+            ShareholdingPoint(date=dt.date(2026, 3, 31), promoter_pct=40.0),
+            ShareholdingPoint(date=dt.date(2026, 6, 30), promoter_pct=39.0),
+        ],
+        "X",
+    )
+    assert severity_for(c)[0] == Severity.MEDIUM
+
+
+def test_pledge_severity_explained_by_filing():
+    from redherring.analysis.say_vs_do import severity_for
+    from redherring.models import InsiderAction
+
+    cite_ = Citation(source_doc="x", doc_type=DocType.PLEDGE_DISCLOSURE)
+    benign = InsiderAction(
+        action="pledge",
+        actor="P",
+        date=dt.date(2026, 10, 4),
+        citation=cite_,
+        detail="This pledge is solely to fund his subscription to the issue",
+    )
+    bare = benign.model_copy(update={"detail": None})
+    invoked = benign.model_copy(update={"action": "pledge_invocation"})
+    assert severity_for(benign) == (Severity.LOW, "explained by filing")
+    assert severity_for(bare)[0] == Severity.MEDIUM
+    assert severity_for(invoked)[0] == Severity.HIGH
+
+
+def test_shp_counts_both_xbrl_formats():
+    from redherring.sources.exchange import parse_shp_counts
+
+    new = (
+        '<in-bse-shp:NumberOfShares contextRef="ShareholdingOfPromoterAndPromoterGroup_ContextI"'
+        ' unitRef="u">1624086172</in-bse-shp:NumberOfShares><in-bse-shp:NumberOfShares '
+        'contextRef="ShareholdingPattern_ContextI" unitRef="u">4998680978'
+        "</in-bse-shp:NumberOfShares>"
+    )
+    old = new.replace("_ContextI", "I")
+    want = {"promoter_shares": 1624086172, "total_shares": 4998680978}
+    assert parse_shp_counts(new) == want and parse_shp_counts(old) == want

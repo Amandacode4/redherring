@@ -203,6 +203,12 @@ class InsiderAction(BaseModel):
     detail: str | None = Field(
         default=None, description="Stated purpose or terms, quoted from the filing"
     )
+    sold_pct: float | None = Field(
+        default=None, description="Stake fall not explained by dilution (percentage points)"
+    )
+    dilution_pct: float | None = Field(
+        default=None, description="Stake fall explained by new shares issued (percentage points)"
+    )
     citation: Citation
 
 
@@ -213,6 +219,11 @@ class Contradiction(BaseModel):
     action: InsiderAction
     days_apart: int
     explanation: str
+    severity: Severity = Severity.MEDIUM
+    label: str | None = Field(
+        default=None,
+        description="e.g. 'explained by filing', 'dilution, not selling', 'shares sold'",
+    )
 
 
 class SayVsDo(ToolResponse):

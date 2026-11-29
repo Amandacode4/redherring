@@ -281,6 +281,45 @@ def fetch_shareholding(symbol: str, cache: Cache | None = None) -> tuple[list[di
     return parse_shareholding(json.loads(fetched.path.read_text())), fetched.note
 
 
+_SHP_COUNT = re.compile(
+    r'<in-bse-shp:NumberOfShares\b[^>]*contextRef="(ShareholdingOfPromoterAndPromoterGroup|'
+    r'ShareholdingPattern)(?:_Context)?I"[^>]*>\s*([\d.]+)\s*<'
+)
+
+
+def parse_shp_counts(xbrl: str) -> dict[str, int] | None:
+    """Promoter-group and total share counts from a shareholding-pattern XBRL filing."""
+    found = {m[1]: int(float(m[2])) for m in _SHP_COUNT.finditer(xbrl)}
+    if "ShareholdingOfPromoterAndPromoterGroup" not in found or "ShareholdingPattern" not in found:
+        return None
+    return {"promoter_shares": found["ShareholdingOfPromoterAndPromoterGroup"],
+            "total_shares": found["ShareholdingPattern"]}  # fmt: skip
+
+
+def shareholding_counts(symbol: str, points: list[dict], cache: Cache | None = None) -> None:
+    """Add promoter/total share counts to each shareholding point (from its XBRL; cached).
+
+    Counts let say_vs_do tell selling (fewer promoter shares) from dilution (same shares,
+    more shares in total). Points whose XBRL can't be read keep only percentages."""
+    cache = cache or Cache()
+    for pt in points:
+        url = pt.get("url")
+        if not url:
+            continue
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", url.rsplit("/", 1)[-1]) + ".counts.json"
+        if hit := cache.get(symbol, "shp_counts", name):
+            pt.update(json.loads(hit.path.read_text()))
+            continue
+        try:
+            with new_client() as c:
+                counts = parse_shp_counts(request(c, "GET", url).text)
+        except SourceUnavailable:
+            continue
+        if counts:
+            cache.put(symbol, "shp_counts", name, json.dumps(counts).encode(), url=url)
+            pt.update(counts)
+
+
 def raw_announcements(symbol: str, cache: Cache | None = None) -> list[Document]:
     """All announcements incl. ones the classifier skips (e.g. allotments), newest first."""
     cache = cache or Cache()

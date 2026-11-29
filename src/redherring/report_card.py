@@ -82,7 +82,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         findings.append(
             Finding(
                 source_tool="say_vs_do",
-                severity=Severity.MEDIUM,
+                severity=c.severity,
                 summary=c.explanation,
                 citations=[c.statement_citation, c.action.citation],
             )
