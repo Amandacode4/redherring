@@ -158,8 +158,22 @@ def data_as_of(company: Company, prospectus_doc: Document | None, tone, money, c
         q = tone.quarters[-1].quarter if tone.quarters else None
         out.append(SourceDate(source="Latest earnings call", as_of=t.date,
                               detail=f"{q} call transcript" if q else t.title))  # fmt: skip
-    if r := newest(DocType.QUARTERLY_RESULTS):
-        out.append(SourceDate(source="Latest quarterly results", as_of=r.date, detail="filed"))
+    r = newest(DocType.QUARTERLY_RESULTS)
+    try:
+        official = concalls._official(company, cache, [])
+    except Exception:  # noqa: BLE001
+        official = None
+    quarters = [p for p in (official.points.values() if official else []) if p.months == 3]
+    if quarters:
+        last = max(quarters, key=lambda p: p.period_end)
+        detail = "quarter ended (newest results read)"
+        if r and last.filed and r.date > last.filed:
+            detail += f"; the newer filing of {r.date} could not be read (scanned/garbled)"
+        out.append(SourceDate(source="Latest quarterly results", as_of=last.period_end,
+                              detail=detail))  # fmt: skip
+    elif r:
+        out.append(SourceDate(source="Latest quarterly results", as_of=r.date,
+                              detail="filed; no results filing could be read"))  # fmt: skip
     if pr := newest(DocType.INVESTOR_PRESENTATION):
         out.append(SourceDate(source="Latest investor presentation", as_of=pr.date))
     if company.nse_symbol:
@@ -171,8 +185,10 @@ def data_as_of(company: Company, prospectus_doc: Document | None, tone, money, c
         except Exception:  # noqa: BLE001
             pass
     if money.as_of:
-        out.append(SourceDate(source="IPO money report", as_of=money.as_of,
-                              detail=money.as_of_source))  # fmt: skip
+        detail = money.as_of_source
+        if any("used (100%)" in n for n in money.notes):
+            detail = f"{detail}; IPO proceeds fully used by then (later reports cover other raises)"
+        out.append(SourceDate(source="IPO money report", as_of=money.as_of, detail=detail))
     if prospectus_doc:
         out.append(SourceDate(source="Prospectus", as_of=prospectus_doc.date,
                               detail=prospectus_doc.doc_type.value.upper()))  # fmt: skip
