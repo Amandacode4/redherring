@@ -80,6 +80,12 @@ A second review of the Ola report card. Each fix checked on all 4 demo companies
 - [x] **Fix 6, freshness.** `data_as_of` on the report card and visual card: newest call, results period actually read, presentation, shareholding, IPO money report, prospectus. Unreadable newer filings are named (ideaForge Nov 2026 results).
 - [x] **Fix 7, docs and deploy.** README leads with the cell-plant reallocation; fact-check rows 24–34 added; demo script rewritten; CLAUDE.md has the promise-settling and severity rules; seed rebuilt.
 
+## Review fixes (Nov 29, second review)
+- [x] Promoter sales list NSE bulk/block deals and quote the stated reason (Ola: ₹260 cr loan repayment → MEDIUM).
+- [x] Tone headline names the two-quarter averages it compares; scorer weights forward uncertainty over problem words.
+- [x] Segment guidance (Ola BESS ₹100 cr / 6–8K units) scoped from the analyst's question.
+- [x] Status 'partial' only when output is missing; snapshot use is 'ok' with a dated note on the card.
+
 ## After the hackathon
 Roadmap, in order:
 1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue, and margins/deliveries/orders via investor-presentation tables. Next: capex from half-yearly cash-flow statements, rotated-page OCR (ideaForge's consolidated statements), and the garbled ideaForge Nov 2026 results.
