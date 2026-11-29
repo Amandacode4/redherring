@@ -110,6 +110,7 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - **Official results beat call transcripts** for company-level revenue promises (`official.py`, `parsing/results.py`). Results figures must agree across filings; never "fix" a scanned/OCR value by guessing.
 - **Promise statuses**: `pending` only until a call covers the deadline (full-year targets: until the year is over). Inferred deadlines are flagged. Precision beats volume: don't loosen matching to hit a target count of resolved promises.
 - **Units differ by filer** (₹ crore vs ₹ million, even within one company over time). Calibrate against the prospectus amounts; don't trust a unit label alone.
+- **Hosted instance**: https://redherring.onrender.com (Render, auto-deploys from `main`). NSE returns 403 to cloud IPs, so the demo set is served from `data/seed/`. **After any parser-version bump, run `uv run python scripts/build_seed.py` and commit `data/seed/`**, or the hosted demo loses its data.
 - **Bump the parser version** (`PARSER_VERSION` in `prospectus.py`, `sources/transcripts.py`, `ipo_money.py`) whenever parsing changes, or stale cached parses will be served.
 - **Quote filings, don't characterise them.** E.g. pledges: quote the stated purpose instead of inferring motive.
 - Tone output is a keyword-based "cautious-language index"; keep wording modest.

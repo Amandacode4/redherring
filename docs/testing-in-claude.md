@@ -83,9 +83,10 @@ Spot checks 1–4 match:                     1 _ 2 _ 3 _ 4 _
 Anything odd (paste text or screenshot):
 ```
 
-## 7. Remote (after a Render deploy)
+## 7. Remote (the hosted instance)
 
-1. Deploy with the README's "Deploy to Render" button and set `REDHERRING_ALLOWED_HOSTS` to your hostname (e.g. `redherring.onrender.com`).
-2. Open `https://<host>/health`; expect `{"status": "ok", ...}`.
-3. Claude → Settings → Connectors → **Add custom connector** → URL `https://<host>/mcp`.
-4. Repeat steps 4–5 in a new chat. The first call can take ~30 s (the free instance wakes up and downloads filings). If NSE or SEBI blocks the server's IP, the response notes will say which source was unavailable.
+Deployed Nov 29 at `https://redherring.onrender.com` (verified: health OK, 8 tools listed, report cards for all 4 demo companies match the local run).
+
+1. Open `https://redherring.onrender.com/health`; expect `{"status": "ok", ...}` (the first request may take ~30–60 s while the free instance wakes).
+2. Claude → Settings → Connectors → **Add custom connector** → URL `https://redherring.onrender.com/mcp`.
+3. Repeat steps 4–5 in a new chat. Expect notes saying "using bundled snapshot from 2026-11-28": NSE blocks cloud servers, so the hosted demo uses the committed snapshot for NSE data. Prospectus data still comes live from SEBI.

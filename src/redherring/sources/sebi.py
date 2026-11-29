@@ -133,6 +133,11 @@ def filing_to_document(f: SebiFiling) -> Document:
     return Document(doc_type=f.doc_type, title=f.title, date=f.date, url=f.detail_url)
 
 
+def filing_filename(filing: SebiFiling) -> str:
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", filing.detail_url.rsplit("/", 1)[-1])
+    return name.removesuffix(".html") + ".pdf"
+
+
 def download_filing(company: str, filing: SebiFiling, cache: Cache | None = None) -> Fetched:
     """Download the filing's PDF (cached forever: filed documents don't change)."""
     cache = cache or Cache()

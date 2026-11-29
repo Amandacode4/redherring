@@ -148,9 +148,12 @@ def _filing_texts(company: Company, docs: list, cache: Cache) -> dict[str, str]:
 
     out: dict[str, str] = {}
     for d in docs:
-        if d.doc_type not in (DocType.PLEDGE_DISCLOSURE, DocType.INSIDER_DISCLOSURE) or not d.url:
-            continue
+        if d.doc_type != DocType.PLEDGE_DISCLOSURE or not d.url:
+            continue  # only pledge filings are quoted (for their stated purpose)
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
+        if hit := cache.get(company.name, "insider_texts", name + ".txt"):
+            out[d.url] = hit.path.read_text()
+            continue
 
         def _get(u: str = d.url) -> bytes:
             with new_client() as c:
@@ -159,6 +162,7 @@ def _filing_texts(company: Company, docs: list, cache: Cache) -> dict[str, str]:
         try:
             f = cache.fetch(company.name, "insider_filings", name, _get, url=d.url)
             out[d.url] = extract_pages(f.path).text_range(1, 5)
+            cache.put(company.name, "insider_texts", name + ".txt", out[d.url].encode(), url=d.url)
         except Exception:  # noqa: BLE001 - a missing filing just means no quoted purpose
             continue
     return out

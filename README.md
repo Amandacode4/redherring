@@ -71,7 +71,11 @@ These are things *worth checking*, not verdicts. DOMS was picked as a likely "cl
 2. Wait for the deploy, then open `https://<host>/health`; it should return `{"status": "ok"}`.
 3. In Claude: Settings → Connectors → Add custom connector → `https://<host>/mcp`.
 
-Note: free instances sleep when idle (first call takes ~30 s), the cache is wiped on restart, and exchange sites may treat cloud IPs more strictly than home connections. Responses say so when a source is unavailable.
+A public instance runs at **`https://redherring.onrender.com/mcp`** (Render free plan).
+
+Notes on hosting:
+- Free instances sleep when idle, so the first call after a while takes ~30–60 s to wake.
+- **NSE blocks cloud IPs** (Render gets HTTP 403). SEBI works. So a hosted server can't fetch transcripts, shareholding, pledges or utilisation reports live. For the four demo companies it falls back to a **bundled snapshot** (`data/seed/`, 3 MB of parsed JSON, built by `scripts/build_seed.py`), and every response that uses it says so: "Live fetch failed (…); using bundled snapshot from 2026-11-28". Other companies get prospectus analysis from SEBI, and the concall tools return notes explaining what's unavailable. Run locally (Claude Desktop) for live NSE data on any company.
 
 To run the HTTP server yourself:
 ```bash
@@ -121,7 +125,7 @@ Spearman rank correlation between risk score and excess return: **ρ = −0.17**
 
 ## Known limitations
 
-- **Bot-blocking and missing sources.** NSE's quote, insider-trading and pledge APIs and BSE's API block scripts or return nothing, so RedHerring uses what does work: SEBI filings, NSE announcements, shareholding history, bhavcopy prices. Some companies (e.g. Hyundai, 6 of 9 quarters) file only a cover letter on NSE with the transcript on their own website; those quarters are named in the notes and not analysed. A cloud deployment may be blocked more often than a home connection, and every response says which source failed.
+- **Bot-blocking and missing sources.** NSE blocks cloud servers entirely (the hosted instance relies on a bundled snapshot for the demo companies; see "Remote" above). NSE's quote, insider-trading and pledge APIs and BSE's API block scripts or return nothing, so RedHerring uses what does work: SEBI filings, NSE announcements, shareholding history, bhavcopy prices. Some companies (e.g. Hyundai, 6 of 9 quarters) file only a cover letter on NSE with the transcript on their own website; those quarters are named in the notes and not analysed. A cloud deployment may be blocked more often than a home connection, and every response says which source failed.
 - **Data freshness.** Filings are cached (announcements and shareholding for a day, offer documents permanently). Utilisation is only as recent as the latest monitoring agency report or Reg 32 statement, which are filed about 45 days after each quarter, and every money-trail answer shows its "as of" date.
 - **Tone is keyword-based.** The cautious-language index weights explicit hedges ("difficult to predict", "visibility is limited", "subject to") over problem words, and ignores problems described as resolved ("challenges are now behind us"). It can still misread context, so read the example sentences before drawing conclusions.
 - **Promise deadlines are sometimes inferred.** When management gives no time frame, RedHerring assumes about four quarters and marks the promise `deadline_inferred`. Promise extraction is pattern-based: it catches quantified guidance and misses vague promises.

@@ -123,17 +123,17 @@ def load_deviation_statements(company, cache: Cache, notes: list[str], limit: in
     out: list[tuple[DeviationStatement, object]] = []
     for d in docs:
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
-        try:
-            f = cache.fetch(
-                company.name, "deviation", name, lambda u=d.url: _download(u), url=d.url
-            )
-        except SourceUnavailable as e:
-            notes.append(f"Deviation statement {d.date} not downloadable ({e}).")
-            continue
         parsed = cache.get(company.name, "deviation_parsed", f"{name}.v{PARSER_VERSION}.json")
-        if parsed:
+        if parsed:  # parsed before (or bundled): no download needed
             st = DeviationStatement.model_validate_json(parsed.path.read_text())
         else:
+            try:
+                f = cache.fetch(
+                    company.name, "deviation", name, lambda u=d.url: _download(u), url=d.url
+                )
+            except SourceUnavailable as e:
+                notes.append(f"Deviation statement {d.date} not downloadable ({e}).")
+                continue
             st = parse_deviation_statement(f.path, url=d.url)
             cache.put(
                 company.name,
@@ -153,18 +153,18 @@ def load_monitoring_reports(company, cache: Cache, notes: list[str], limit: int 
     other: set[str] = set()
     for d in docs:
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
-        try:
-            f = cache.fetch(
-                company.name, "monitoring", name, lambda u=d.url: _download(u), url=d.url
-            )
-        except SourceUnavailable as e:
-            notes.append(f"Monitoring agency report filed {d.date} not downloadable ({e}).")
-            continue
         key = f"{name}.v{PARSER_VERSION}.json"
         hit = cache.get(company.name, "monitoring_parsed", key)
-        if hit:
+        if hit:  # parsed before (or bundled): no download needed
             reports = [MonitoringReport.model_validate(r) for r in json.loads(hit.path.read_text())]
         else:
+            try:
+                f = cache.fetch(
+                    company.name, "monitoring", name, lambda u=d.url: _download(u), url=d.url
+                )
+            except SourceUnavailable as e:
+                notes.append(f"Monitoring agency report filed {d.date} not downloadable ({e}).")
+                continue
             try:
                 reports = parse_monitoring_report(f.path, url=d.url)
             except Exception as e:  # noqa: BLE001 - one bad PDF must not sink the trail

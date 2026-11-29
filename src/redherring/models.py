@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DISCLAIMER = (
     "RedHerring flags items worth checking; it is not investment advice. "
@@ -75,12 +75,19 @@ class Company(BaseModel):
 class ToolResponse(BaseModel):
     """Fields shared by every tool response."""
 
+    model_config = ConfigDict(validate_assignment=True)
+
     status: ResponseStatus = ResponseStatus.OK
     notes: list[str] = Field(
         default_factory=list,
         description="Degradation notices, e.g. 'BSE fetch failed; used cached copy'",
     )
     disclaimer: str = DISCLAIMER
+
+    @field_validator("notes")
+    @classmethod
+    def _dedupe_notes(cls, v: list[str]) -> list[str]:
+        return [n for n in dict.fromkeys(v) if n]
 
 
 # --- find_company ---------------------------------------------------------------------

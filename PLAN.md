@@ -50,7 +50,8 @@ Tick items as they're done. Each phase ends with something that works end to end
 
 ## Phase 8 — Hosting (Dec 9)
 - [x] Remote HTTP transport + Dockerfile/render.yaml (deploy itself needs Aman's account)
-- [ ] Connect to Claude by URL as a custom connector and retest everything (Aman: Render deploy needs a browser login; steps in docs/testing-in-claude.md §7)
+- [x] Deployed to Render (Nov 29): https://redherring.onrender.com/mcp. Verified health, tool list and report cards; NSE blocks cloud IPs, so the demo set is served from a bundled snapshot (`data/seed/`)
+- [ ] Add it in Claude as a custom connector and retest (Aman; docs/testing-in-claude.md §7)
 
 ## Phase 9 — Ship (Dec 10–11)
 - [x] README: pitch, tools table, connect steps, backtest chart, limitations, not-investment-advice note

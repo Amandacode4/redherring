@@ -85,6 +85,15 @@ def load_transcripts_with_coverage(
 def _load_one(company: Company, d: Document, cache: Cache) -> tuple[Transcript | None, Coverage]:
     name = re.sub(r"[^A-Za-z0-9_.-]+", "_", (d.url or "").rsplit("/", 1)[-1])
     cov = Coverage(filed=d.date, quarter=None, status="failed", url=d.url)
+    parsed = cache.get(company.name, "transcripts_parsed", f"{name}.v{PARSER_VERSION}.json")
+    if parsed:  # parsed before (or bundled): no download needed
+        t = Transcript.model_validate_json(parsed.path.read_text())
+        cov.quarter, cov.status, cov.url = t.quarter, "parsed", t.url or d.url
+        return t, cov
+    status_key = f"{name}.v{PARSER_VERSION}.json"
+    if known := cache.get(company.name, "transcripts_status", status_key):
+        # A filing already found to be website-only or unparseable: don't refetch it.
+        return None, Coverage.model_validate_json(known.path.read_text())
     try:
         fetched = cache.fetch(
             company.name, "transcripts", name, lambda: _download(d.url or ""), url=d.url
@@ -120,12 +129,14 @@ def _load_one(company: Company, d: Document, cache: Cache) -> tuple[Transcript |
             f"{t.quarter or 'Transcript'} (filed {d.date}): the exchange filing is only a cover "
             f"letter; the transcript is on the company website ({ref}). Not analysed."
         )
+        cache.put(company.name, "transcripts_status", status_key, cov.model_dump_json().encode())
         return None, cov
     if not t.turns:
         cov.detail = (
             f"{t.quarter or 'Transcript'} (filed {d.date}): no speaker turns found "
             "(scanned or unusual layout). Not analysed."
         )
+        cache.put(company.name, "transcripts_status", status_key, cov.model_dump_json().encode())
         return None, cov
     cache.put(
         company.name,

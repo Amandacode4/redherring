@@ -181,3 +181,19 @@ def test_list_exchange_documents_falls_back_to_manifest(tmp_path, monkeypatch):
     docs, notes = exchange.list_exchange_documents(Company(name="Acme Limited", nse_symbol="ACME"))
     assert [d.title for d in docs] == ["Q1FY26 call"]  # SEBI docs excluded
     assert any("Akamai" in n for n in notes) and any("demo" in n for n in notes)
+
+
+def test_seed_snapshot_used_when_source_blocked(tmp_path, monkeypatch):
+    seed = tmp_path / "seed"
+    c = Cache(tmp_path / "cache")
+    c.seed = seed
+    Cache(seed, seed=None).put("Acme", "nse_announcements", "a.json", b"[]")
+
+    def blocked():
+        raise SourceUnavailable("HTTP 403")
+
+    got = c.fetch("Acme", "nse_announcements", "a.json", blocked, max_age=dt.timedelta(days=1))
+    assert got.origin == Origin.DEMO and "bundled snapshot" in got.note
+    live = c.fetch("Acme", "nse_announcements", "a.json", lambda: b"[1]",
+                   max_age=dt.timedelta(days=1))  # fmt: skip
+    assert live.origin == Origin.NETWORK  # a reachable source wins over the snapshot

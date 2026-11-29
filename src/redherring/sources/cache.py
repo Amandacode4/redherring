@@ -24,6 +24,9 @@ from redherring.sources.http import SourceUnavailable
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO_ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"
+# Committed snapshot (demo companies' parsed data and exchange JSON), used when a file isn't
+# in the local cache: lets a cloud deployment that NSE blocks still serve the demo set.
+SEED_DIR = DATA_DIR / "seed"
 DEMO_DIR = DATA_DIR / "demo"
 
 
@@ -50,8 +53,9 @@ def slugify(name: str) -> str:
 
 
 class Cache:
-    def __init__(self, root: Path = CACHE_DIR) -> None:
+    def __init__(self, root: Path = CACHE_DIR, seed: Path | None = SEED_DIR) -> None:
         self.root = root
+        self.seed = seed if root == CACHE_DIR else None  # tests with a tmp root get no seed
 
     def path(self, company: str, doc_type: str, filename: str) -> Path:
         return self.root / slugify(company) / doc_type / filename
@@ -61,6 +65,10 @@ class Cache:
 
     def get(self, company: str, doc_type: str, filename: str) -> Fetched | None:
         p = self.path(company, doc_type, filename)
+        seeded = False
+        if not p.exists() and self.seed is not None:
+            p = self.seed / slugify(company) / doc_type / filename
+            seeded = True
         if not p.exists():
             return None
         meta = {}
@@ -68,7 +76,7 @@ class Cache:
             meta = json.loads(self._meta_path(p).read_text())
         return Fetched(
             path=p,
-            origin=Origin.CACHE,
+            origin=Origin.DEMO if seeded else Origin.CACHE,
             url=meta.get("url"),
             fetched_at=dt.datetime.fromisoformat(meta["fetched_at"])
             if "fetched_at" in meta
@@ -100,17 +108,21 @@ class Cache:
         cached copy is used without hitting the network.
         """
         cached = self.get(company, doc_type, filename)
-        if cached and (
+        fresh = cached is not None and (
             max_age is None
             or (cached.fetched_at and dt.datetime.now(dt.UTC) - cached.fetched_at < max_age)
-        ):
+        )
+        # Bundled snapshot data that can go stale (max_age set) always tries live first, so
+        # a response only uses the snapshot when the source is unreachable, and says so.
+        if fresh and not (cached.origin == Origin.DEMO and max_age is not None):
             return cached
         try:
             return self.put(company, doc_type, filename, download(), url=url)
         except SourceUnavailable as e:
             if cached:
                 when = cached.fetched_at.date().isoformat() if cached.fetched_at else "unknown"
-                cached.note = f"Live fetch failed ({e}); using cached copy from {when}."
+                kind = "bundled snapshot" if cached.origin == Origin.DEMO else "cached copy"
+                cached.note = f"Live fetch failed ({e}); using {kind} from {when}."
                 return cached
             raise
 

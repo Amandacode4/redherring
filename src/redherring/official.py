@@ -66,14 +66,14 @@ def load_official_revenue(
     pts: list[ResultPoint] = []
     for d in docs:
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", d.url.rsplit("/", 1)[-1])
+        key = f"{name}.v{PARSER_VERSION}.json"
+        hit = cache.get(company.name, "results_parsed", key)
+        if hit:  # parsed before (or bundled): no download needed
+            pts += [ResultPoint.model_validate(x) for x in json.loads(hit.path.read_text())]
+            continue
         try:
             f = cache.fetch(company.name, "results", name, lambda u=d.url: _get(u), url=d.url)
         except SourceUnavailable:
-            continue
-        key = f"{name}.v{PARSER_VERSION}.json"
-        hit = cache.get(company.name, "results_parsed", key)
-        if hit:
-            pts += [ResultPoint.model_validate(x) for x in json.loads(hit.path.read_text())]
             continue
         try:
             parsed = parse_results(f.path, url=d.url, filed=d.date)

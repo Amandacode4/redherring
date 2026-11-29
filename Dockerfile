@@ -14,6 +14,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY data/demo ./data/demo
+COPY data/seed ./data/seed
 RUN uv sync --frozen --no-dev
 
 # data/cache is created at runtime; it is ephemeral on most free hosts.

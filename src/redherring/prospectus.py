@@ -118,6 +118,9 @@ def load_prospectus(
     filing = sebi.SebiFiling(
         title=doc.title, date=doc.date, detail_url=doc.url or "", doc_type=doc.doc_type
     )
+    parsed_name = f"{sebi.filing_filename(filing)}.v{PARSER_VERSION}.json"
+    if hit := cache.get(name, "parsed", parsed_name):  # parsed before (or bundled)
+        return ProspectusData.model_validate_json(hit.path.read_text()), doc, notes
     try:
         fetched = sebi.download_filing(name, filing, cache)
     except SourceUnavailable as e:
