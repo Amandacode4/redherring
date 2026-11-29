@@ -70,9 +70,19 @@ An independent review of `company_report_card("Ola Electric")` found the problem
 - [x] **Nov 29, no-input follow-ups:** CI on GitHub Actions (badge), repo description/topics, official consolidated revenue from results filings settles revenue promises, OCR for scanned filings (Ola Q2 FY27, Hyundai now read), Docker image built and tested end to end with Colima.
 - [x] **Fix 7, docs.** README leads with the accountability pitch and "Known limitations"; demo script uses verified numbers.
 
+## Polish pass (Nov 29) ✅
+A second review of the Ola report card. Each fix checked on all 4 demo companies and committed separately.
+- [x] **Fix 1, too many unverified promises.** Investor-presentation KPI tables added as evidence (deliveries, orders, gross/EBITDA/PAT margin; cross-checked across filings). Quantity parsing rewritten: units fit metrics, counts in lakh/million become units, product generations/cell formats/duties/thresholds/range upper bounds rejected. Deadline bugs fixed (Q4 skipped by day arithmetic; "next quarter"; month deadlines). Every unverified promise lists the sources checked. Ola: kept 2 / missed 1 / pending 1 / unverified 12 → kept 7 / missed 4 / pending 1 / unverified 6, credibility 63.6.
+- [x] **Fix 2, say vs do severities.** Share counts from shareholding XBRL split stake falls into sold vs dilution; stated pledge purposes quoted and graded; rules in `severity_for` with tests.
+- [x] **Fix 3, IPO money.** Objects added after the IPO are named from the monitoring report's cost-of-objects table ("unnamed in source" + page if unreadable); the reallocation finding names where money moved and cites the approval.
+- [x] **Fix 4, tone.** Every quarter with a score above 0 shows 1–3 example sentences (tested).
+- [x] **Fix 5, speed.** Report card in 0.1–0.7 s per demo company on a warm cache/snapshot (target < 30 s).
+- [x] **Fix 6, freshness.** `data_as_of` on the report card and visual card: newest call, results period actually read, presentation, shareholding, IPO money report, prospectus. Unreadable newer filings are named (ideaForge Nov 2026 results).
+- [x] **Fix 7, docs and deploy.** README leads with the cell-plant reallocation; fact-check rows 24–34 added; demo script rewritten; CLAUDE.md has the promise-settling and severity rules; seed rebuilt.
+
 ## After the hackathon
 Roadmap, in order:
-1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue (cross-checked across filings; Ola Q1 FY26/Q1 FY27 and DOMS growth targets now settle on official numbers). OCR added for scanned filings. Next: EBITDA/PAT/gross margin from the same tables, and rotated-page OCR (ideaForge's consolidated statements).
+1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue, and margins/deliveries/orders via investor-presentation tables. Next: capex from half-yearly cash-flow statements, rotated-page OCR (ideaForge's consolidated statements), and the garbled ideaForge Nov 2026 results.
 2. **Company-website transcripts**: per-company fetchers for filers that post only cover letters on NSE (Hyundai).
 3. **Watchlist mode**: re-check on each new filing and alert when the money trail changes, a pledge appears or credibility drops (paid tier).
 4. **Hosted deployment hardening**: OAuth, rate limits, persistent cache (object storage), a privacy policy and a security review → submit to the Claude Connectors Directory.

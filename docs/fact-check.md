@@ -1,6 +1,6 @@
 # Fact-check of headline claims
 
-Every claim used in the README, the demo script or the report card, checked against the source filing. Page numbers are **PDF page (printed page)**. Amounts in filings are ₹ million unless stated; RedHerring converts to ₹ crore (÷10). Checked 2026-11-28 against the cached filings in `data/cache/`.
+Every claim used in the README, the demo script or the report card, checked against the source filing. Page numbers are **PDF page (printed page)**. Amounts in filings are ₹ million unless stated; RedHerring converts to ₹ crore (÷10). Checked 2026-11-28 against the cached filings in `data/cache/`; promise, say-vs-do and IPO-money rows re-checked 2026-11-29 after the polish pass.
 
 ✅ verified · ⚠️ true but needed context or rewording (fixed) · ❌ wrong (fixed in code/docs)
 
@@ -28,7 +28,32 @@ Every claim used in the README, the demo script or the report card, checked agai
 | 13 | Ola: cautious/hedging language "up 2.3x since listing" | That figure came from 6 of 10 quarters (4 transcripts weren't parsed) and a keyword count that treated "challenges are now behind us" as hedging. With all 10 quarters and the revised scorer: **rose from 1.4 to 2.2** per 1,000 words (average of first two vs last two quarters, Q1 FY25–Q2 FY27). | ❌ fixed (parser + scorer); docs updated |
 | 14 | DOMS hedging "up 2.9x" | With the revised scorer and all 12 quarters: **rose from 0.4 to 3.8** per 1,000 words (Q3 FY24–Q2 FY27). Example (Q2 FY27): "we really can't control the macroeconomic uncertainty and the volatility." | ❌ number changed; docs updated |
 | 15a | Ola: Q1 FY26 revenue guidance ₹800–850 cr kept; Q1 FY27 guidance ₹500–550 cr missed | Q4 FY25 call: "we are sharing a revenue forecast of about 800-850 crores" for Q1; Q4 FY26 call: "Looking ahead to Q1 FY27, we expect … consolidated revenue of 500 to 550 crores". Official consolidated results (Aug 2026 filing, p.6, ₹ crore): "Revenue from operations **455** 265 **828** 2,253" for quarters ended Jun 30 2026 / Mar 31 2026 / Jun 30 2025 and FY26. Q1 FY26's 828 also appears in the Jul 2025 filing (cross-checked). | ✅ |
-| 15 | DOMS met most of its revenue-growth / EBITDA-margin guidance | check_promises: 6 resolved promises, 5 kept, 1 missed → credibility 83.3. E.g. FY26 revenue growth guided ~18% (Q4 FY25 call); official consolidated revenue FY26 ₹232,636.52 lakh vs FY25 ₹191,262.81 lakh (consolidated results: FY26 in the Aug and Nov 2026 filings, FY25 in the Aug 2025 and Jan 2026 filings) = **+21.6%**. Missed: Uniclan EBITDA margin "8-9% for the full year" (Q1 FY26) vs "EBITDA margins were close to 6.3%" (Q4 FY26). | ✅ |
+| 15 | DOMS met its revenue-growth and margin guidance | check_promises: 6 resolved, **6 kept** → credibility 100. FY26 revenue growth guided 18–20% (Q4 FY25 call p.8); official consolidated revenue FY26 ₹232,636.52 lakh vs FY25 ₹191,262.81 lakh = **+21.6%**. FY26 EBITDA margin guided 16.5–17.5% and PAT margin ~10% (Q4 FY25 call p.10): investor presentation filed 2 Nov 2026, p.6, FY26 column: EBITDA margin **17.3%**, PAT margin **10.3%**. FY24 EBITDA target 16–17% (Q3 FY24 call p.5) vs **17.7%** (presentation 8 Aug 2025, p.8). | ✅ (was 5 of 6, 83.3; see row 30) |
+
+## Promise outcomes from investor presentations (added 2026-11-29)
+
+Presentation KPI tables are read by position (`parsing/presentation.py`) and must agree across every presentation that repeats a figure; conflicting cells are dropped.
+
+| # | Claim | Source and exact figure | Result |
+|---|---|---|---|
+| 24 | Ola: Q1 FY26 guidance of ~65,000 deliveries **kept** | Q4 FY25 call p.3: "about 65,000 deliveries and a gross margin of about 28-30%". Presentations of 6 Nov 2025 (p.4) and 13 Feb 2026 (p.12), Key Operating Metrics: "Deliveries (units) … **68,192**" for Q1 FY26. (Ola's own Jul 2025 deck, p.26, also lists "Deliveries 65,000 68,192".) | ✅ |
+| 25 | Ola: Q1 FY26 gross margin guidance 28–30% **missed** | Consolidated "Gross Margin (%)" for Q1 FY26 = **25.8%** in five presentations (e.g. 12 Nov 2026 p.8). Ola's Jul 2025 appendix shows "Gross Margin 28-30% → 26.5%" on its own adjusted basis; either way below 28%. | ✅ |
+| 26 | Ola: FY26 target of 3.25–3.75 lakh vehicles **missed** | Q1 FY26 call p.3: "For the whole year of FY26, we are targeting to get to around 3.25 lakh to 3.75 lakh vehicle sales". Presentation 20 May 2026 p.16: Deliveries FY26 **173,794** (= 68,192 + 52,666 + 32,680 + 20,256, checked in code). | ✅ |
+| 27 | Ola: second-half FY26 guidance of 100,000 units **missed** | Q2 FY26 call p.10: "the guidance we've given for second half is 100,000 units". Q3 FY26 deliveries 32,680 (13 Feb 2026 p.12) + Q4 FY26 20,256 (20 May 2026 p.16; 7 Aug 2026 p.12) = **52,936**. | ✅ |
+| 28 | Ola: "Q4 onwards" gross margin of 36–37% **kept**; Q1 FY27 orders 40–45K **kept** | Q2 FY26 call p.7 → consolidated gross margin Q4 FY26 **38.5%** (12 Nov 2026 p.8; 20 May 2026 p.16). Q4 FY26 call p.7 → orders Q1 FY27 **44,071** (7 Aug 2026 p.12). | ✅ |
+| 29 | Ola credibility 63.6 | 11 resolved: kept = Q1 FY26 revenue (₹828 cr, official), Q1 FY26 deliveries, Q4 FY26 gross margin, Q1 FY27 orders, three cell-capacity targets settled by "We achieved commissioning of 6 GWh on time" (Q2 FY27 call p.4); missed = rows 25–27 and Q1 FY27 revenue (₹455 cr vs ₹500–550 cr). 7 ÷ 11 = 63.6. | ✅ |
+| 30 | DOMS: Uniclan "8–9% EBITDA margin" no longer counted as missed | The Q1 FY26 sentence says "the Company doing about 8-9% EBITDA margin for the full year"; it doesn't name Uniclan, and the only matching later figure is "Uniclan's … EBITDA margins were close to 6.3%". A figure about a named entity can't settle a sentence that doesn't name it, so the promise is now `unverified`, with the reason given. The earlier "missed" relied on context outside the sentence. Also dropped: a Q2 FY26 restatement of FY26 guidance that had been scored as a new promise. | ⚠️ changed on purpose (precision over volume) |
+
+## Say vs do severities (added 2026-11-29)
+
+Rules are in `analysis/say_vs_do.py::severity_for`; the promoter-group share counts come from each shareholding filing's XBRL.
+
+| # | Claim | Source and exact figure | Result |
+|---|---|---|---|
+| 31 | Ola, Dec 2025 quarter: **shares sold** (HIGH) | Shareholding XBRL: promoter-group shares 1,622,332,351 → 1,525,871,897 with no rise in total shares → 2.19 pp of the company sold or transferred. | ✅ |
+| 32 | Ola, Jun 2026 and Nov 2026 stake falls: **dilution, not selling** (LOW) | Promoter-group shares unchanged (1,525,871,897) while total shares rose to 4,628,408,313 (the Aug 2026 presentation, p.5, reports "a ₹780 crore Qualified Institu[tional placement]" completed that quarter); then 1,525,871,897 → 1,624,086,172 shares (more, not fewer) while total rose to 4,998,680,978 (the Oct 2026 pledge filing says the pledge funds the promoter's subscription to a rights issue). | ✅ |
+| 33 | Ola pledges Sep 2025 and Oct 2026: **explained by filing** (LOW) | Each filing states a purpose, quoted in full (row 11, row 12). LOW means "a purpose is stated"; it is not a judgement that the purpose is harmless. | ✅ |
+| 34 | DOMS: **shares sold** (HIGH) in Dec 2024 and Jun 2026 quarters | Promoter-group shares 45,490,726 → 42,717,319 (4.57 pp) and 42,717,319 → 38,469,135 (7.00 pp), no dilution. | ✅ |
 
 ## IPO money claims
 
@@ -37,6 +62,7 @@ Every claim used in the README, the demo script or the report card, checked agai
 | 16 | Ola: "₹0 of the ₹1,228 cr cell-plant capex used; 46% of general-purpose money used vs 7% of the stated objects" | True **as of Dec 31, 2024** (Reg 32 statement filed 7 Feb 2025, p.2–3: capex "1,227.64 Nil"; GCP "1,297.42 599.50"). But the money trail was using that stale statement while monitoring agency reports existed up to **Sep 30, 2026**. | ❌ stale; trail now uses the latest report (below) |
 | 17 | Ola: as of Sep 30, 2026, ₹5,138.6 cr of ₹5,275.1 cr net proceeds used (97%), and the plan was changed after listing | Monitoring agency report (ICRA, quarter ended Sep 30, 2026; fixture `tests/fixtures/monitoring/ola_ipo_qip_2026-09-30.pdf`), p.6: revised allocations total 5,275.060; p.7 row 1 (cell-plant capex) "NIL - - - -"; p.8: row 2 debt "800.000 … 800.000"; row 3 R&D "930.000 912.481 14.558 **927.039** 2.961"; row 4 organic growth "1300.640 … **1178.433**"; row 5 GCP "1374.420 … **1373.412**"; p.9 row 6 (new: repayment of subsidiary debt) "870.000 … **859.707**". Sum used = 5,138.591. | ✅ |
 | 18 | DOMS: 100% of net proceeds used by Jun 30, 2026 | Monitoring agency report (CRISIL, quarter ended Jun 30, 2026): plant "2,800.00 … 2,800.00 -"; GCP "527.24 … 527.24 -" (₹ million). | ✅ |
+| 17a | Ola: where the cell-plant money went, and who approved it | Same report, p.5–6, "Comments of the Board": "INR 1,227.641 crore allocated out of Object 1 to Object 4, 5 and 6"; object 4 (organic growth) "INR 850.640 crore allocated out of Object 1 and INR 100.00 allocated out of Object 3"; object 5 (GCP) "INR 77.00 crore allocated out of Object 1"; object 6 "Repayment or prepayment, in full or part, of the indebtedness incurred the Company and/or its subsidiaries": "INR 300.00" from object 1 and "INR 570.000 crore" from object 3. Footnote: "As per the AGM notice held on 22nd August 2025 and postal ballot (remote e-voting) on April 22, 2026". Flows reconcile: 850.64 + 77 + 300 = 1,227.64; 100 + 570 = 670 = 1,600 − 930. Object 1 is described as expanding the cell plant "from 5GWh to 6.4GWh" (phase 2). | ✅ (object 6 was shown as "object no. 6" before; now named, with the moves and the approval) |
 | 19 | ideaForge: 100% of IPO net proceeds used by Jun 30, 2025 | Monitoring agency report (quarter ended Jun 30, 2025) p.6: rows 50.00 / 135.00 / 40.00 / 0.16 all fully used; "Total 225.16 216.16 9.00 225.16 Nil". Later reports cover the 2026 QIP only. | ✅ |
 
 ## Backtest claims
@@ -48,16 +74,20 @@ Every claim used in the README, the demo script or the report card, checked agai
 | 22 | DOMS beat the Nifty by 168 pp | Offer price ₹790 (prospectus cover); close ₹2,282.90 (NSE bhavcopy 27 Nov 2026) → +189.0%; Nifty 50 from listing day (20 Dec 2023) to 27 Nov 2026 +21.1% → +167.9 pp | ✅ |
 | 23 | IRM Energy (risk 0) trailed the Nifty by 87 pp | Offer ₹505 → close ₹247.51 → −51.0%; Nifty +35.8% over the same period → −86.8 pp | ✅ |
 
-## Scores shown in the README / card (computed, re-run 2026-11-28)
+## Scores shown in the README / card (computed, re-run 2026-11-29)
 
-| Company | Risk score | Credibility | Money trail as of |
-|---|---|---|---|
-| Ola Electric | 36 | not scored (3 resolved promises: 2 kept, 1 missed) | Sep 30, 2026 (97% used) |
-| Hyundai | 75 | not scored (0 resolved) | n/a (100% offer for sale) |
-| ideaForge | 49 | not scored (1 resolved) | Jun 30, 2025 (100% used) |
-| DOMS | 61 | 83.3 (5 of 6 kept) | Jun 30, 2026 (100% used) |
+| Company | Risk score | Credibility | Promises (kept / missed / pending / unverified) | Money trail as of |
+|---|---|---|---|---|
+| Ola Electric | 36 | 63.6 (7 of 11) | 7 / 4 / 1 / 6 | Sep 30, 2026 (97% used) |
+| Hyundai | 75 | not scored (0 resolved) | 0 / 0 / 3 / 1 | n/a (100% offer for sale) |
+| ideaForge | 49 | not scored (1 resolved) | 1 / 0 / 0 / 1 | Jun 30, 2025 (100% used) |
+| DOMS | 61 | 100 (6 of 6) | 6 / 0 / 5 / 15 | Jun 30, 2026 (100% used) |
+
+Report-card timing on the bundled snapshot / warm cache (local, Apple Silicon): Ola 0.4 s, Hyundai 0.1 s, ideaForge 0.3 s, DOMS 0.7 s.
 
 ## What could not be verified
 
 - **Hyundai transcripts Q3 FY25–Q4 FY26**: NSE has only cover letters pointing to Hyundai's website, which doesn't expose the PDFs at a guessable URL. Those quarters aren't analysed, and the tool says so.
-- **Promise outcomes beyond revenue**: only consolidated revenue is read from results filings. Margin, capacity and volume promises rely on what management states on later calls, so many Ola promises stay `unverified`. Several results filings (Ola Nov 2026; Hyundai; ideaForge) are scanned images without text and can't be read.
+- **Promise outcomes still unverified**: capex (not in quarterly results or presentation tables; the half-yearly cash-flow statement isn't parsed), capacity in pens/pencils/vehicles per day (not in tables), market share (only settled when a later call states it for the same market), and product-level targets (filings report company totals). Each unverified promise lists the sources checked.
+- **ideaForge results filed 2 Nov 2026 (Q2 FY27)**: the text layer is garbled and OCR finds no readable table, so the newest ideaForge results used are for the quarter ended Jun 30, 2026. The card's "data as of" line says so.
+- **Several results filings** (some Hyundai and ideaForge quarters) are scanned images; OCR reads most but not all.

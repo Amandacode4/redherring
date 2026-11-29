@@ -49,7 +49,8 @@ In a new chat type:
 Claude should call `company_report_card`. **Check B, the card renders** as an interactive panel (not just text) showing:
 
 - [ ] Company name and "NSE: OLAELEC · listed 2024-08-09"
-- [ ] Two gauges: risk **36 / 100**; credibility shows "–" with "Too few promises with a known outcome yet"
+- [ ] A "Data as of:" line under the name (earnings call 2026-11-17 · quarterly results 2026-09-30 · investor presentation 2026-11-12 · …)
+- [ ] Two gauges: risk **36 / 100**; credibility **63.6**
 - [ ] "Promises by quarter" dots and a legend
 - [ ] "Where the IPO money went" with **"As of 2026-09-30 · latest monitoring agency report"**, bars per object, "(plan ₹1,227.6 cr → ₹0.0 cr)" on the capex line, an "Added after the IPO" line, and a small per-quarter bar row underneath
 - [ ] "Cautious-language index" bars per quarter (Q1FY25 … Q2FY27, 10 bars)
@@ -65,9 +66,9 @@ Try dark mode too (System Settings → Appearance → Dark): the card should swi
 Ask in the same chat:
 
 1. "Scan Hyundai Motor India's prospectus." → expect 100% offer for sale, promoter 100% → 82.5%, and litigation **₹6,243.1 cr** with **1,199 cases** in the evidence.
-2. "Where did Ola Electric's IPO money go?" → expect as of **2026-09-30**, ₹5,138.6 cr of ₹5,275.1 cr used (97%), and a "use of IPO money was changed after listing" note.
-3. "Did DOMS keep its promises?" → expect 5 kept, 1 missed (credibility 83.3).
-4. "Check say vs do for Ola Electric." → the Oct 2026 pledge finding must quote "solely to fund his subscription to the issue … no shares are being sold."
+2. "Where did Ola Electric's IPO money go?" → expect as of **2026-09-30**, ₹5,138.6 cr of ₹5,275.1 cr used (97%), a "use of IPO money was changed after listing" note naming the moves (₹850.6 cr from the cell-plant capex to organic growth, ₹300 cr to the new debt-repayment object, ₹77 cr to general corporate purposes) and the approval ("AGM notice held on 22nd August 2025 and postal ballot … April 22, 2026").
+3. "Did DOMS keep its promises?" → expect 6 kept, 0 missed (credibility 100), and each unverified promise saying which sources were checked.
+4. "Check say vs do for Ola Electric." → the Oct 2026 pledge finding is LOW "explained by filing" and quotes "solely to fund his subscription to the issue"; the Dec 2025 quarter is HIGH "shares sold" (2.19 pp); the Jun and Nov 2026 stake falls are LOW "dilution, not selling".
 
 ## 6. Report back
 
@@ -80,6 +81,7 @@ B. Card renders as a panel:                yes / no / text only
    As-of date shows 2026-09-30:            yes / no
    Dark mode works:                        yes / no
 Spot checks 1–4 match:                     1 _ 2 _ 3 _ 4 _
+Data-as-of line shows:                     yes / no
 Anything odd (paste text or screenshot):
 ```
 
@@ -89,4 +91,4 @@ Deployed Nov 29 at `https://redherring.onrender.com` (verified: health OK, 8 too
 
 1. Open `https://redherring.onrender.com/health`; expect `{"status": "ok", ...}` (the first request may take ~30–60 s while the free instance wakes).
 2. Claude → Settings → Connectors → **Add custom connector** → URL `https://redherring.onrender.com/mcp`.
-3. Repeat steps 4–5 in a new chat. Expect notes saying "using bundled snapshot from 2026-11-28": NSE blocks cloud servers, so the hosted demo uses the committed snapshot for NSE data. Prospectus data still comes live from SEBI.
+3. Repeat steps 4–5 in a new chat. Expect notes saying "using bundled snapshot from <date>": NSE blocks cloud servers, so the hosted demo uses the committed snapshot for NSE data. Prospectus data still comes live from SEBI.
