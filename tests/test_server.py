@@ -28,12 +28,13 @@ def test_tools_are_read_only_with_output_schema():
 
 def test_report_card_is_an_mcp_app():
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    assert (
-        tools["company_report_card"].meta["ui"]["resourceUri"] == "ui://redherring/report-card.html"
-    )
+    from redherring.server import REPORT_CARD_URI
+
+    uri = tools["company_report_card"].meta["ui"]["resourceUri"]
+    assert uri == REPORT_CARD_URI and uri.startswith("ui://redherring/report-card-")
     [res] = asyncio.run(mcp.list_resources())
     assert res.mime_type == "text/html;profile=mcp-app"
-    html = asyncio.run(mcp.read_resource("ui://redherring/report-card.html"))
+    html = asyncio.run(mcp.read_resource(uri))
     body = html[0].content if hasattr(html[0], "content") else html[0].text
     assert "ui/notifications/tool-result" in body and "<script src" not in body
 

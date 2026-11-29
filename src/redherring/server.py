@@ -6,6 +6,7 @@ Tools are thin wrappers; real logic lives in sources/, parsing/ and analysis/.
 
 from __future__ import annotations
 
+import hashlib
 from importlib.resources import files
 
 from mcp.server.apps import Apps
@@ -37,11 +38,18 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_wo
 
 # MCP Apps: company_report_card is bound to an interactive card rendered by the host.
 # Clients without Apps support still get the full structured result (graceful fallback).
-REPORT_CARD_URI = "ui://redherring/report-card.html"
+# The URI carries a hash of the HTML: hosts (Claude) cache UI resources by URI, so a
+# changed card gets a new URI and is fetched fresh instead of an old copy being reused.
+_REPORT_CARD_HTML = files("redherring.ui").joinpath("report_card.html").read_text(encoding="utf-8")
+REPORT_CARD_URI = (
+    "ui://redherring/report-card-"
+    + hashlib.sha256(_REPORT_CARD_HTML.encode()).hexdigest()[:8]
+    + ".html"
+)
 apps = Apps()
 apps.add_html_resource(
     REPORT_CARD_URI,
-    files("redherring.ui").joinpath("report_card.html").read_text(encoding="utf-8"),
+    _REPORT_CARD_HTML,
     name="RedHerring report card",
     description="Risk gauge, promise timeline, IPO money bars and cited findings.",
     prefers_border=True,
