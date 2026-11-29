@@ -83,7 +83,7 @@ def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan
     return jobs.run_or_defer(
         ("scan", company.lower(), pdf_path),
         lambda: prospectus.scan_prospectus(company, pdf_path),
-        ProspectusScan, company, eta_s=150,
+        ProspectusScan, company, eta_s=300,
     )  # fmt: skip
 
 
@@ -147,7 +147,7 @@ def company_report_card(company: str) -> ReportCard:
     return jobs.run_or_defer(
         ("card", company.lower()),
         lambda: report_card.company_report_card(company),
-        ReportCard, company, eta_s=180,
+        ReportCard, company, eta_s=600,
     )  # fmt: skip
 
 

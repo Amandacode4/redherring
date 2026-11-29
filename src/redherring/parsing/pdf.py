@@ -105,7 +105,8 @@ def ocr_textpage(page: pymupdf.Page):  # noqa: ANN201 - pymupdf.TextPage
     if not tess:
         return None
     try:
-        return page.get_textpage_ocr(language="eng", dpi=300, full=True, tessdata=tess)
+        dpi = int(os.environ.get("REDHERRING_OCR_DPI", "300"))  # lower = less memory
+        return page.get_textpage_ocr(language="eng", dpi=dpi, full=True, tessdata=tess)
     except Exception:  # noqa: BLE001 - a failed OCR just leaves the page empty
         return None
 

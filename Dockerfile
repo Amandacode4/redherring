@@ -19,6 +19,8 @@ RUN uv sync --frozen --no-dev
 
 # data/cache is created at runtime; it is ephemeral on most free hosts.
 ENV HOST=0.0.0.0 PORT=8000
+# Hosted on a 512 MB instance: lighter OCR (measured: first-time Swiggy peak 370 -> 270 MB)
+ENV REDHERRING_OCR_DPI=200 REDHERRING_OCR_MAX_PAGES=6
 EXPOSE 8000
 HEALTHCHECK CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/health')"
 CMD ["uv", "run", "--no-sync", "redherring", "--transport", "http"]
