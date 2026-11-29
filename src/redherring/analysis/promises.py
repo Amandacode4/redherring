@@ -47,7 +47,8 @@ METRICS: dict[str, str] = {
     "volume": r"volumes?|deliveries|units|vehicles|registrations|scooters|cars|drones",
     "market share": r"market share",
     "capacity": r"capacity|gwh|plant|facility|production",
-    "order book": r"order ?book|order inflow|orders",
+    "order book": r"order ?book|order inflow",
+    "orders": r"\borders\b|bookings",
     "cash flow": r"cash flow|free cash|fcf",
     "capex": r"\bcapex\b|capital expenditure",
     "debt": r"\bdebt\b|borrowings|leverage",
@@ -79,11 +80,26 @@ _NUM = (
 _NUM_RX = re.compile(_NUM, re.I)
 _DEADLINE = re.compile(
     r"(?i)\b(?:by|in|for|during|till|until|through|before|within|end of|ahead to|to)\s+"
-    r"(?:the\s+)?(?:end of\s+)?(?:(?P<q>q[1-4])\s*(?:of\s+)?)?(?:fy|fiscal|financial year)\s*'?\s*"
+    r"(?:the\s+)?(?:current\s+|coming\s+)?(?:whole\s+|full\s+|entire\s+)?(?:year\s+of\s+)?"
+    r"(?:end of\s+)?(?:(?:financial|fiscal)\s+year\s+(?=fy))?"
+    r"(?:(?P<q>q[1-4])\s*(?:of\s+)?)?(?:fy|fiscal|financial year)\s*'?\s*"
     r"(?P<fy>\d{2,4})\b"
 )
 _BARE_QUARTER = re.compile(
-    r"(?i)\b(?:in|for|by|our|from|during)\s+(?:the\s+)?q([1-4])\b(?!\s*(?:fy|'))"
+    r"(?i)(?:\b(?:in|for|by|our|from|during)\s+(?:the\s+)?q([1-4])\b(?!\s*(?:fy|'))"
+    r"|\bq([1-4])\s+onwards\b)"
+)
+_BARE_FY = re.compile(r"(?i)(?<!q[1-4]\s)(?<!q[1-4])\bfy\s*'?\s*(\d{2})\b(?!\s*-)")
+_MONTHS = {
+    m: i + 1
+    for i, m in enumerate(
+        ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    )
+}
+_MONTH_DEADLINE = re.compile(
+    r"(?i)\b(?:by|till|until|before|by the end of|end of)\s+(?P<mon>january|february|march|"
+    r"april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|"
+    r"aug|sept?|oct|nov|dec)\b\.?(?:\s*'?(?P<yr>20\d\d|\d\d)\b)?"
 )
 _REL_DEADLINE = re.compile(
     r"(?i)\b(next (?:fiscal|financial )?year|next quarter|this (?:fiscal|financial )?year|"
@@ -91,7 +107,7 @@ _REL_DEADLINE = re.compile(
     r"next (?:\d+|two|three|six|12|18|24) months|coming quarters?|"
     r"(?:the )?(?:coming|current) (?:fiscal |financial )?year|"
     r"full[- ]year|for the (?:fiscal|financial) year|(?:in )?h2|second half|"
-    r"remaining (?:part of the )?year)\b"
+    r"remaining (?:part of the )?year|second half|first half)\b"
 )
 # Sentences that state a scenario rather than a reported number.
 _HYPOTHETICAL = re.compile(
@@ -102,7 +118,8 @@ _HYPOTHETICAL = re.compile(
 _NOT_COMMITMENT = re.compile(
     r"(?i)\b(potential|parity|rule of thumb|beyond|have to|need to|would need|if we|"
     r"for example|for instance|in some markets|theoretical\w*|hypothetical\w*|"
-    r"industry|market (?:size|will)|by 20[3-9]\d)\b"
+    r"industry|market (?:size|will)|by 20[3-9]\d|whether|waiting for|final decision|"
+    r"once we|subject to approval|tariffs?|dut(?:y|ies))\b"
 )
 _HEDGE_BLOCKLIST = re.compile(r"(?i)forward[- ]looking statements?|safe harbo")
 
@@ -138,6 +155,7 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENT_SPLIT.split(re.sub(r"\s+", " ", text)) if s.strip()]
 
 
+_SPECIFICITY_EXTRA = ("orders",)
 _SPECIFICITY = (
     "revenue growth",
     "ebitda margin",
@@ -153,6 +171,7 @@ _SPECIFICITY = (
     "exports",
     "capacity",
     "stores",
+    "orders",
     "volume",
 )
 
@@ -270,8 +289,11 @@ def normalise_metric(
     return metric if metric in _PCT_LEVEL_OK else None
 
 
-def number_kind(sentence: str, pos: int) -> str:
-    """'growth' if growth language sits near the number, else 'level'."""
+def number_kind(sentence: str, pos: int, unit: str = "%") -> str:
+    """'growth' if growth language sits near a percentage, else 'level' (a GWh, ₹ or unit
+    count is always a level, even in "scaling up to 5.9 GWh")."""
+    if unit not in ("%", "bps"):
+        return "level"
     window = sentence[max(0, pos - 70) : pos + 40]
     return "growth" if _GROWTH_WORDS.search(window) else "level"
 
@@ -279,6 +301,180 @@ def number_kind(sentence: str, pos: int) -> str:
 def is_ceiling(sentence: str, pos: int, metric: str | None) -> bool:
     window = sentence[max(0, pos - 50) : pos]
     return metric == "debt" or bool(_CEILING_WORDS.search(window))
+
+
+# --- quantities: every number with a unit, normalised --------------------------------
+
+_COUNT_NOUN = (
+    r"deliveries|units?|vehicles?|scooters?|motorcycles?|bikes?|cars?|orders?|"
+    r"registrations?|products?|drones?|pens?|pencils?|customers?|stores?|outlets?"
+)
+_QTY = re.compile(
+    r"(?i)(?P<lo>\d+(?:,\d{2,3})*(?:\.\d+)?)\s*(?P<lomul>k|lakh|lakhs|thousand)?"
+    r"(?:(?:\s*%\s*(?:to|-|–|—)\s*(?=[\d.,]+\s*%)|\s*(?:to|-|–|—)\s*(?:INR|Rs\.?|₹)?\s*)"
+    r"(?P<hi>\d+(?:,\d{2,3})*(?:\.\d+)?))?"
+    r"\s*(?P<unit>%|percent|per cent|x\b|times|crores?|cr\b|lakhs?|million|mn\b|billion|bn\b|"
+    r"k\b|thousand|gwh|mw\b|bps|basis points)?"
+    r"(?P<count>\s*(?:[A-Za-z-]+\s+){0,2}?(?:" + _COUNT_NOUN + r")\b)?"
+)
+_MONEY = {"crore", "lakh", "million", "billion"}
+_MULT = {"k": 1e3, "thousand": 1e3, "lakh": 1e5, "lakhs": 1e5, "million": 1e6, "crore": 1e7}
+# Words right after a number that say it measures something else ("11% BOM cost reduction").
+_DESCRIBES_OTHER = re.compile(
+    r"(?i)^\s*(?:(?:%|percent|per cent)\s+of\b|(?:%|percent)?\s*(?:bom|cost|reduction|discount|"
+    r"savings?|points?|off\b|of (?:the|our|its|their|cost|bom)|share of|contribution|duty|"
+    r"tax|gst|interest|yield|rate\b|warranty|stake|dilution|incentive|pli\b))"
+)
+
+
+_LABEL_BEFORE = re.compile(
+    r"(?i)\b(?:gen(?:eration)?|version|phase|series|model|v|mk|s|cell)\s*-?\s*$"
+)
+_THRESHOLD = re.compile(r"(?i)\bat\s+(?:that|this)\s*(?:~|about|around)?\s*$")
+
+
+class Quantity(BaseModel):
+    value: float
+    unit: str  # "%", "crore", "units", "gwh", "x", "bps", "million", ...
+    pos: int
+    end: int
+    count_noun: str | None = None
+
+
+def quantities(sentence: str) -> list[Quantity]:
+    """Every quantity with a unit, normalised: ranges give their lower bound; counts
+    ("65,000 deliveries", "3.25 lakh vehicle sales", "44K units") become units; years,
+    quarter/FY labels and numbers describing something else are skipped."""
+    out = []
+    for m in _QTY.finditer(sentence):
+        raw = m["lo"]
+        before = sentence[max(0, m.start() - 4) : m.start()].lower()
+        if re.fullmatch(r"(19|20)\d\d", raw.replace(",", "")) and not m["unit"]:
+            continue
+        if (
+            "fy" in before
+            or before.rstrip().endswith("q")
+            or re.search(r"\bfrom\s*$", before + " ")
+        ):
+            continue  # "Q1 FY27", "from 5 GWh onwards"
+        if re.match(r"(?i)\s*(?:gwh)?\s*onwards", sentence[m.end() :]):
+            continue
+        if _DESCRIBES_OTHER.match(sentence[m.start() + len(raw) :]):
+            continue
+        if _LABEL_BEFORE.search(sentence[max(0, m.start() - 12) : m.start()]):
+            continue  # "Gen 3 products", "phase 2": a name, not a quantity
+        if re.match(r"(?i)\s*(?:bharat\s+)?cells?\b", sentence[m.start() + len(raw) :]):
+            continue  # "4680 cells": a cell format
+        if _THRESHOLD.search(sentence[max(0, m.start() - 12) : m.start()]) or re.match(
+            r"(?i)[\d,.]*\s*(?:k|lakh|thousand)?\s*(?:units?\s+)?level\b",
+            sentence[m.start() + len(raw) :].lstrip(),
+        ):
+            continue  # "breakeven at that 50,000 unit level": a threshold, not a target
+        try:
+            v = float(raw.replace(",", ""))
+        except ValueError:
+            continue
+        unit = (m["unit"] or "").lower().strip()
+        unit = {
+            "percent": "%",
+            "per cent": "%",
+            "cr": "crore",
+            "crores": "crore",
+            "mn": "million",
+            "bn": "billion",
+            "times": "x",
+            "lakhs": "lakh",
+            "basis points": "bps",
+        }.get(unit, unit)
+        mul = (m["lomul"] or "").lower()
+        if m["count"]:
+            # a count: apply lakh / thousand / k multipliers, unit = units
+            factor = _MULT.get(mul or unit, 1.0) if (mul or unit) in _MULT or not unit else None
+            if factor is None and unit not in ("", "k", "thousand", "lakh", "million"):
+                continue
+            v *= factor or 1.0
+            if v < 10:
+                continue  # "1 product", "3 models": not a volume target
+            noun = re.findall(r"[A-Za-z]+", m["count"])[-1].lower()
+            prev = out[-1] if out else None
+            if (
+                prev is not None
+                and prev.unit in ("units", "million", "lakh", "thousand")
+                and re.fullmatch(r"(?i)\s*(?:to|-|–|—|and|or)\s*", sentence[prev.end : m.start()])
+            ):
+                # "3 million to 3.25 million pens": one range, keep the lower bound
+                if prev.unit == "units":
+                    continue
+                out.pop()
+                v, pos0 = prev.value * _MULT.get(prev.unit, 1.0), prev.pos
+            else:
+                pos0 = m.start()
+            if re.match(r"(?i)\s*(?:per|a|each)\s+(?:day|month|annum|year)\b", sentence[m.end() :]):
+                noun = "capacity"  # "3 million pens per day": a production rate
+            out.append(Quantity(value=v, unit="units", pos=pos0, end=m.end(), count_noun=noun))
+            continue
+        if not unit or unit == "k":
+            continue
+        prev = out[-1] if out else None
+        if (
+            prev is not None
+            and prev.unit == unit
+            and re.fullmatch(
+                r"(?i)\s*(?:or|/|,|to|-|–|—|and)?\s*(?:INR|Rs\.?|₹)?\s*",
+                sentence[prev.end : m.start()],
+            )
+        ):
+            continue  # "30% 35%", "INR 200 crores to INR 225 crores": one range, lower bound
+        out.append(Quantity(value=v, unit=unit, pos=m.start(), end=m.end()))
+    return out
+
+
+# Which units fit which metric; anything else is a misreading and is dropped.
+_UNIT_FITS = {
+    "revenue": _MONEY,
+    "capex": _MONEY,
+    "cash flow": _MONEY,
+    "ebitda": _MONEY,
+    "profit": _MONEY,
+    "debt": _MONEY,
+    "order book": _MONEY | {"units"},
+    "exports": _MONEY,
+    "volume": {"units", "million", "lakh"},
+    "orders": {"units"},
+    "stores": {"units"},
+    "capacity": {"gwh", "mw", "units", "million", "lakh"},
+}
+
+
+def unit_fits(metric: str, unit: str) -> bool:
+    if metric.endswith(("growth", "margin", "share", "utilisation")) or metric == "margin":
+        return unit in ("%", "bps")
+    return unit in _UNIT_FITS.get(metric, {unit})
+
+
+def metric_for(sentence: str, q: Quantity) -> str | None:
+    """The metric a quantity measures: implied by its unit/noun, else the nearest metric
+    named before it (within ~80 characters), never one named far away."""
+    if q.unit == "units" and q.count_noun:
+        noun = q.count_noun
+        if noun == "capacity":
+            return "capacity"
+        if noun.startswith("order"):
+            return "orders"
+        if noun.startswith(("store", "outlet")):
+            return "stores"
+        back = sentence[max(0, q.pos - 60) : q.pos]
+        if re.search(r"(?i)capacity", back):
+            return "capacity"
+        if noun in ("units", "unit") and re.search(r"(?i)\borders?\b|bookings", back):
+            return "orders"
+        return "volume"
+    if q.unit in ("gwh", "mw"):
+        return "capacity"
+    m = find_metric(sentence, near=q.pos)
+    if not m or metric_distance(sentence, m, q.pos) > 80:
+        return None
+    return m
 
 
 def _target(sentence: str) -> _Number | None:
@@ -291,9 +487,22 @@ def resolve_deadline(sentence: str, said_quarter: str) -> str | None:
     if m := _DEADLINE.search(sentence):
         fy = int(m["fy"]) % 100
         return f"{m['q'].upper()}FY{fy:02d}" if m["q"] else f"FY{fy:02d}"
+    said_fy = int(said_quarter[-2:])
+    for m in _BARE_FY.finditer(sentence):
+        fy = int(m[1]) % 100
+        if fy >= said_fy:
+            return f"FY{fy:02d}"  # "our FY26 sales growth range": that fiscal year
+    if m := _MONTH_DEADLINE.search(sentence):
+        # "by March", "by September 2026": the first such month-end after the period
+        mon = _MONTHS[m["mon"][:3].lower()]
+        ref = quarter_end(said_quarter)
+        year = ref.year if mon > ref.month else ref.year + 1
+        if m["yr"]:
+            year = int(m["yr"][-2:]) + 2000
+        return fiscal_quarter(dt.date(year, mon, 28))
     if m := _BARE_QUARTER.search(sentence):
-        # "our Q1 outlook", "in Q4": the next such quarter after the call
-        q = int(m[1])
+        # "our Q1 outlook", "in Q4", "Q4 onwards": the next such quarter after the call
+        q = int(m[1] or m[2])
         cand = add_quarters(said_quarter, 1)
         for _ in range(4):
             if cand.startswith(f"Q{q}"):
@@ -303,8 +512,9 @@ def resolve_deadline(sentence: str, said_quarter: str) -> str | None:
         cur_fy = int(said_quarter[-2:])
         phrase = m[1].lower()
         if "quarter" in phrase:
-            end = quarter_end(said_quarter) + dt.timedelta(days=95)
-            return fiscal_quarter(end)
+            # the call is held in the quarter after the one it reports: "this quarter" is
+            # the quarter after `said_quarter`, "next quarter" the one after that
+            return add_quarters(said_quarter, 2 if "next" in phrase else 1)
         if "next" in phrase and "year" in phrase and not re.search(r"\d|two|three", phrase):
             return f"FY{cur_fy + 1:02d}"
         if "coming" in phrase and "quarter" not in phrase:
@@ -337,8 +547,12 @@ DEFAULT_HORIZON_QUARTERS = 4  # no time frame stated: assume about a year
 
 
 def add_quarters(quarter: str, n: int) -> str:
-    end = quarter_end(quarter)
-    return fiscal_quarter(end + dt.timedelta(days=int(91.3 * n)))
+    """'Q3FY26' + 1 -> 'Q4FY26' (integer arithmetic: day counts skip quarters)."""
+    m = re.fullmatch(r"Q([1-4])FY(\d{2})", quarter)
+    if not m:
+        return fiscal_quarter(quarter_end(quarter) + dt.timedelta(days=int(91.3 * n)))
+    i = int(m[2]) * 4 + int(m[1]) - 1 + n
+    return f"Q{i % 4 + 1}FY{i // 4:02d}"
 
 
 def deadline_end(deadline: str) -> dt.date:
@@ -362,9 +576,25 @@ def cite(company_name: str, t: Transcript, page: int | None = None) -> Citation:
     )
 
 
+def _fmt_target(q: Quantity) -> str:
+    if q.unit == "%":
+        return f"{q.value:g}%"
+    return f"{q.value:g} {q.unit}"
+
+
+_PRODUCT_LEVEL = re.compile(r"(?i)\b(launch\w*|product|model|variant|segment|vertical)\b")
+
+
 def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[Promise]:
+    """One promise per (metric, quantity) in a forward-looking management sentence.
+
+    Each must pass: a forward-looking phrase before the number; a metric implied by the
+    unit/noun or named within ~80 characters before it; a unit that fits the metric
+    (₹ for revenue/capex/cash, % for margins/share/growth, units for volume/orders, GWh
+    for capacity); not a non-commitment ("potential", "waiting for the final decision")
+    or a one-off impact. The original sentence is kept on every promise."""
     out: list[Promise] = []
-    seen: set[tuple[str, str, str | None]] = set()
+    seen: dict[tuple[str, str, str], int] = {}  # (quarter, metric, target) -> index
     for t in transcripts:
         if not t.quarter:
             continue
@@ -374,50 +604,57 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
             for s in sentences(turn.text):
                 if len(s) > 500 or len(s) < 30 or _HEDGE_BLOCKLIST.search(s):
                     continue
-                tm = _target_match(s)
-                if not tm:
-                    continue
-                target, pos = tm
-                # The forward-looking phrase must be in the same stretch as the number.
-                if not any(0 <= pos - f.start() <= 140 for f in _FORWARD.finditer(s)):
-                    continue
-                metric = find_metric(s, near=pos)
-                if not metric:
-                    continue
-                if _NOT_A_PROMISE.search(s[max(0, pos - 80) : pos + 20]):
-                    continue
                 if _NOT_COMMITMENT.search(s):
                     continue
-                if re.match(r"[\d.,]+\s*(?:%|percent|per cent)\s+of\b", s[pos:], re.I):
-                    continue  # "20% of margin savings": a share of something else
-                metric = fix_metric_by_unit(metric, target.unit, s, pos)
-                if metric is None:
-                    continue
-                metric = normalise_metric(metric, target.unit, number_kind(s, pos), s, pos)
-                if metric is None:
-                    continue  # ambiguous target (e.g. "revenue ... 2%"): not a usable promise
-                deadline = resolve_deadline(s, t.quarter)
-                inferred = deadline is None
-                if inferred:
-                    deadline = add_quarters(t.quarter, DEFAULT_HORIZON_QUARTERS)
-                tgt = f"{target.value:g}{' ' + target.unit if target.unit not in ('%', '') else target.unit}"  # noqa: E501
-                key = (metric, tgt, None if inferred else deadline)
-                if key in seen:
-                    continue  # repeated guidance: keep the first time it was said
-                seen.add(key)
-                out.append(
-                    Promise(
-                        id=_promise_id(t.quarter, s),
-                        statement=s,
-                        metric=metric,
-                        target=tgt,
-                        deadline=deadline,
-                        deadline_inferred=inferred,
-                        speaker=turn.speaker,
-                        quarter=t.quarter,
-                        citation=cite(company_name, t, turn.page),
+                for q in quantities(s):
+                    pos = q.pos
+                    if not any(0 <= pos - f.start() <= 140 for f in _FORWARD.finditer(s)):
+                        continue
+                    if _NOT_A_PROMISE.search(s[max(0, pos - 80) : pos + 20]):
+                        continue
+                    metric = metric_for(s, q)
+                    if metric is None:
+                        continue
+                    metric = normalise_metric(metric, q.unit, number_kind(s, pos, q.unit), s, pos)
+                    if metric is None or not unit_fits(metric, q.unit):
+                        continue  # e.g. "capacity: 1,200 crore" or "revenue: 2%"
+                    deadline = resolve_deadline(s, t.quarter)
+                    inferred = deadline is None
+                    if inferred:
+                        deadline = add_quarters(t.quarter, DEFAULT_HORIZON_QUARTERS)
+                    tgt = _fmt_target(q)
+                    key = (t.quarter, metric, tgt)
+                    if key in seen:
+                        # same target said twice on one call: keep the explicit deadline
+                        prev = out[seen[key]]
+                        if prev.deadline_inferred and not inferred:
+                            out[seen[key]] = prev.model_copy(
+                                update={
+                                    "deadline": deadline,
+                                    "deadline_inferred": False,
+                                    "statement": s,
+                                }
+                            )
+                        continue
+                    if any(
+                        p.metric == metric and p.target == tgt and p.deadline == deadline
+                        for p in out
+                    ):
+                        continue  # repeated guidance on a later call: keep the first
+                    seen[key] = len(out)
+                    out.append(
+                        Promise(
+                            id=_promise_id(t.quarter, s + metric),
+                            statement=s,
+                            metric=metric,
+                            target=tgt,
+                            deadline=deadline,
+                            deadline_inferred=inferred,
+                            speaker=turn.speaker,
+                            quarter=t.quarter,
+                            citation=cite(company_name, t, turn.page),
+                        )
                     )
-                )
     return out
 
 
@@ -461,11 +698,13 @@ def metric_distance(sentence: str, metric: str, pos: int) -> int:
 
 
 def scope_mismatch(promise: str, actual: str) -> bool:
-    """An actual about a narrower scope (a subsidiary, a segment, 'excluding X') doesn't
-    settle a company-level promise, unless the promise named the same scope."""
+    """An actual about a narrower scope (a subsidiary, a segment, 'excluding X', a named
+    entity's figures like "Uniclan's revenues") doesn't settle a company-level promise,
+    unless the promise named the same scope."""
     a = {m.lower() for m in _SCOPE.findall(actual)}
     p = {m.lower() for m in _SCOPE.findall(promise)}
-    return bool(a - p)
+    names = set(re.findall(r"\b([A-Z][A-Za-z]+)'s\b", actual)) - {"Company", "Group", "India"}
+    return bool(a - p) or any(n.lower() not in promise.lower() for n in names)
 
 
 _GENERIC_QUALIFIERS = {
@@ -497,17 +736,9 @@ _GENERIC_QUALIFIERS = {
 }
 
 
-def _unit_matches(sentence: str, unit: str) -> list[tuple[_Number, int]]:
+def _unit_matches(sentence: str, unit: str) -> list[tuple[Quantity, int]]:
     """Every quantity in the sentence with the given unit (ranges give their lower bound)."""
-    out = []
-    for m in _NUM_RX.finditer(sentence):
-        before = sentence[max(0, m.start() - 3) : m.start()].lower()
-        if re.fullmatch(r"(19|20)\d\d", m["num"]) or "fy" in before or before.endswith("q"):
-            continue
-        n = _parse_number(m)
-        if n and n.unit == unit:
-            out.append((n, m.start()))
-    return out
+    return [(q, q.pos) for q in quantities(sentence) if q.unit == unit]
 
 
 def qualifier_mismatch(promise: str, actual: str, metric: str, pos: int) -> bool:
@@ -544,10 +775,12 @@ def _actuals(
                 if kind == "growth" and _SEQUENTIAL.search(s):
                     continue  # quarter-on-quarter growth isn't comparable to a YoY target
                 for n, pos in _unit_matches(s, unit):
-                    if number_kind(s, pos) != kind or metric_distance(s, metric, pos) > 80:
+                    if number_kind(s, pos, n.unit) != kind:
+                        continue
+                    if n.unit != "units" and metric_distance(s, metric, pos) > 80:
                         continue
                     found_metric = normalise_metric(
-                        find_metric(s, near=pos) or "", n.unit, number_kind(s, pos), s, pos
+                        metric_for(s, n) or "", n.unit, number_kind(s, pos, n.unit), s, pos
                     )
                     if found_metric != metric:
                         continue
@@ -612,8 +845,9 @@ def company_level(statement: str) -> bool:
     if re.search(r"(?i)\b(consolidated|total|overall|company(?:'s)?|group)\b", statement):
         return True
     for m in re.finditer(r"(?i)\b(revenue|sales|top[- ]?line)\b", statement):
-        words = re.findall(r"[A-Za-z']+", statement[max(0, m.start() - 25) : m.start()])
-        if words and words[-1].lower() not in _GENERIC_QUALIFIERS:
+        words = re.findall(r"[A-Za-z0-9']+", statement[max(0, m.start() - 25) : m.start()])
+        w = words[-1].lower() if words else ""
+        if w and w not in _GENERIC_QUALIFIERS and not re.fullmatch(r"fy\d{2,4}|q[1-4]", w):
             return False
     return True
 
@@ -669,6 +903,7 @@ def check_promise(
     transcripts: list[Transcript],
     today: dt.date,
     official=None,  # noqa: ANN001 - OfficialRevenue | None
+    kpis=None,  # noqa: ANN001 - PresentationKpis | None
 ) -> PromiseCheck:
     """Resolve a promise against what management later reported on calls.
 
@@ -686,12 +921,14 @@ def check_promise(
     # Official results settle company-level revenue promises before anything said on calls.
     if (res := _official_check(p, company_name, official, deadline_q)) is not None:
         return res
+    # Then the KPI tables in investor presentations (deliveries, orders, gross margin %).
+    if (res := _kpi_check(p, kpis, deadline_q)) is not None:
+        return res
     said_end = quarter_end(p.quarter)
     later = [t for t in transcripts if t.quarter and quarter_end(t.quarter) > said_end]
     covered = [t for t in later if quarter_end(t.quarter) >= dl_end]
-    tm = _target_match(p.statement)
-    pos = tm[1] if tm else 0
-    kind = number_kind(p.statement, pos)
+    pos = next((q.pos for q in quantities(p.statement) if _fmt_target(q) == p.target), 0)
+    kind = number_kind(p.statement, pos, unit)
     lower_better = is_ceiling(p.statement, pos, p.metric)
     # Flows (revenue, margins, growth, volume, capex...) are judged on the deadline period;
     # stocks (capacity, stores, order book, debt) count whenever they are reached.
@@ -770,6 +1007,163 @@ def check_promise(
         promise=p,
         status=PromiseStatus.UNVERIFIED,
         citations=[p.citation],
-        evidence=f"Target {p.target} {when}. {p.metric} is still discussed, but management "
-        "didn't state a comparable number on later calls. Check the results filings.",
+        evidence=f"Target {p.target} {when}. Not settled: "
+        + "; ".join(
+            unverified_reasons(p, deadline_q, official, kpis, covered)
+            + [
+                f"a comparable figure was reported only outside the deadline window "
+                f'({a.transcript.quarter}: "{a.sentence}")'
+                for a in acts[-1:]
+            ]
+        )
+        + ".",
     )
+
+
+# --- investor presentations -------------------------------------------------------------
+
+# promise metric -> presentation KPI row
+_KPI_FOR = {
+    "volume": "deliveries",
+    "orders": "orders",
+    "gross margin": "gross margin",
+    "ebitda margin": "ebitda margin",
+    "pat margin": "pat margin",
+    "revenue": "revenue",
+}
+_KPI_UNIT = {"deliveries": "units", "orders": "units", "revenue": "crore"}  # margins: %
+_KPI_NAME = {"gross margin": "consolidated gross margin", "ebitda margin": "consolidated "
+             "EBITDA margin", "pat margin": "consolidated PAT margin",
+             "revenue": "consolidated revenue"}  # fmt: skip
+_KPI_FLOWS = {"deliveries", "orders", "revenue"}
+_H2 = re.compile(r"(?i)\b(second half|h2)\b")
+
+
+def product_level(statement: str, pos: int, metric: str | None = None) -> bool:
+    """A target for one product / launch / segment, not the whole company ("Q4, which is
+    when it launches, we should do about ₹100 crore", "auto segment capex")."""
+    before = statement[max(0, pos - 120) : pos]
+    return (
+        bool(_PRODUCT_LEVEL.search(before))
+        or bool(_FOR_A_SEGMENT.search(statement))
+        or (metric in ("revenue", "revenue growth") and not company_level(statement))
+    )
+
+
+_FOR_A_SEGMENT = re.compile(r"(?i)\bfor (?:the|our) \w+ (?:segment|business|division)\b")
+
+
+def kpi_value(kpis, metric: str, deadline_q: str, statement: str):  # noqa: ANN001, ANN201
+    """(value, points, period label) of a presentation KPI for the deadline period: one
+    quarter; a fiscal year (its FY column, else the sum of four quarters for flows); or the
+    second half (Q3 + Q4) when the promise says so. None if any piece is missing."""
+    if deadline_q.startswith("FY"):
+        if metric in _KPI_FLOWS and _H2.search(statement):
+            qs = [kpis.get(metric, f"Q{i}{deadline_q}") for i in (3, 4)]
+            if all(qs):
+                return sum(q.value for q in qs), qs, f"second half of {deadline_q} (Q3 + Q4)"
+            return None
+        if fy := kpis.get(metric, deadline_q):
+            return fy.value, [fy], deadline_q
+        if metric in _KPI_FLOWS:
+            qs = [kpis.get(metric, f"Q{i}{deadline_q}") for i in range(1, 5)]
+            if all(qs):
+                return sum(q.value for q in qs), qs, f"{deadline_q} (sum of four quarters)"
+        return None
+    q = kpis.get(metric, deadline_q)
+    return (q.value, [q], deadline_q) if q else None
+
+
+def kpi_same_measure(value: float, target: float, unit: str) -> bool:
+    """Is a company-wide KPI the measure a target was about? Company tables are the whole
+    company, so a big shortfall is a real miss; only a value far *above* the target (2.5x,
+    or 6+ points for %) suggests the target was for one product or segment."""
+    if target <= 0:
+        return False
+    if unit == "%":
+        return value - target <= 6 or value / target <= 1.8
+    return value / target <= 2.5
+
+
+def _kpi_check(p: Promise, kpis, deadline_q: str):  # noqa: ANN001, ANN202
+    if kpis is None or (p.metric or "") not in _KPI_FOR:
+        return None
+    target_v, unit = _split_target(p.target or "")
+    kpi = _KPI_FOR[p.metric]
+    if unit != _KPI_UNIT.get(kpi, "%"):
+        return None
+    pos = next((q.pos for q in quantities(p.statement) if _fmt_target(q) == p.target), 0)
+    if product_level(p.statement, pos, p.metric):
+        return None
+    found = kpi_value(kpis, kpi, deadline_q, p.statement)
+    if not found:
+        return None
+    value, pts, label = found
+    if not kpi_same_measure(value, target_v, unit):
+        return None  # far above the target: probably a target for one product
+    lower_better = is_ceiling(p.statement, pos, p.metric)
+    tol = 0.02 * target_v
+    ok = value <= target_v + tol if lower_better else value >= target_v - tol
+    shown = (
+        f"{value:g}%"
+        if unit == "%"
+        else (f"₹{value:,.0f} cr" if unit == "crore" else f"{value:,.0f} units")
+    )
+    name = _KPI_NAME.get(kpi, kpi)
+    filed = max((x.filed for x in pts if x.filed), default=None)
+    src = f"investor presentation{f' filed {filed}' if filed else ''}"
+    return PromiseCheck(
+        promise=p,
+        status=PromiseStatus.KEPT if ok else PromiseStatus.MISSED,
+        actual=shown,
+        evidence=f"Target {p.target} by {deadline_q}; the company's {src} reports {name} of "
+        f"{shown} for {label}"
+        + (" (vehicle deliveries used as the volume measure)" if kpi == "deliveries" else "")
+        + ".",
+        citations=[p.citation] + [type(kpis).citation(x) for x in pts],
+    )
+
+
+def unverified_reasons(p: Promise, deadline_q: str, official, kpis, covered) -> list[str]:  # noqa: ANN001
+    """Why a promise couldn't be settled, naming every source checked."""
+    metric = p.metric or "this metric"
+    pos = next((q.pos for q in quantities(p.statement) if _fmt_target(q) == p.target), 0)
+    out = []
+    if product_level(p.statement, pos, p.metric):
+        out.append("the target is for one product or segment, and filings report "
+                   "company-level figures only")  # fmt: skip
+    if p.metric == "capex":
+        out.append("official results: capex isn't in the quarterly results format, and the "
+                   "half-yearly cash-flow statement isn't parsed yet")  # fmt: skip
+    if p.metric in ("capacity", "capacity utilisation"):
+        out.append("official results: capacity isn't reported in results filings")
+    if p.metric in ("revenue", "revenue growth"):
+        out.append("official results: " + ("not readable" if official is None else
+                   f"no comparable consolidated figure for {deadline_q}"))  # fmt: skip
+    kpi = _KPI_FOR.get(p.metric or "")
+    if kpis is None:
+        out.append("investor presentations: none readable")
+    elif kpi is None or kpi not in kpis.metrics():
+        out.append(f"investor presentations ({kpis.filings} read): no {metric} figure in "
+                   "their key-metrics tables")  # fmt: skip
+    elif found := kpi_value(kpis, kpi, deadline_q, p.statement):
+        value, pts, label = found
+        target_v, unit = _split_target(p.target or "")
+        if not kpi_same_measure(value, target_v, unit):
+            out.append(f"investor presentations report company {kpi} of {value:,.6g} for "
+                       f"{label}, too far from the target to be the same measure (probably "
+                       "a target for one product or segment)")  # fmt: skip
+        else:
+            out.append(f"investor presentations: {kpi} for {label} is {value:,.6g}, but the "
+                       "target's unit or scope doesn't match")  # fmt: skip
+    else:
+        out.append(f"investor presentations ({kpis.filings} read): no {kpi} figure for "
+                   f"{deadline_q}")  # fmt: skip
+    if p.metric == "market share":
+        out.append("market share is settled only when a later call states it for the same "
+                   "market; none did")  # fmt: skip
+    else:
+        out.append(f"later calls ({len(covered)} from {covered[0].quarter} on): no reported "
+                   f"{metric} number of comparable size and scope" if covered else
+                   "later calls: none yet")  # fmt: skip
+    return out

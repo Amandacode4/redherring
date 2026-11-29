@@ -16,7 +16,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from redherring import ipo_money, official, prospectus
+from redherring import ipo_money, official, presentations, prospectus
 from redherring.sources import transcripts
 from redherring.sources.cache import CACHE_DIR, SEED_DIR, slugify
 from redherring.sources.exchange import find_demo_manifest
@@ -45,6 +45,7 @@ def main() -> None:
         "monitoring_parsed": f".v{ipo_money.PARSER_VERSION}.json",
         "deviation_parsed": f".v{ipo_money.PARSER_VERSION}.json",
         "results_parsed": f".v{official.PARSER_VERSION}.json",
+        "presentations_parsed": f".v{presentations.PARSER_VERSION}.json",
         "insider_texts": ".txt",
         "sebi_search": "filings.v5.json",
     }
@@ -58,6 +59,9 @@ def main() -> None:
         by_symbol = CACHE_DIR / slugify(sym)
         for rel in ["nse_announcements/announcements.json", "nse_shareholding/shareholding.json"]:
             total += _copy(by_symbol / rel, SEED_DIR)
+        for f in sorted((by_symbol / "shp_counts").glob("*.json")):
+            if not f.name.endswith(".meta.json"):
+                total += _copy(f, SEED_DIR)
     total += _copy(CACHE_DIR / "_nse" / "master" / "EQUITY_L.csv", SEED_DIR)
     print(f"seed written to {SEED_DIR} ({total / 1e6:.1f} MB)")
 

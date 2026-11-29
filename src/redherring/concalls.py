@@ -75,6 +75,9 @@ def extract_promises(query: str, quarters: int = 8, cache: Cache | None = None) 
     )
 
 
+from redherring.presentations import load_presentation_kpis  # noqa: E402
+
+
 def check_promises(
     query: str,
     quarters: int | None = None,
@@ -87,8 +90,9 @@ def check_promises(
     if company is None:
         return PromiseScorecard(status=ResponseStatus.NOT_FOUND, notes=notes)
     official = _official(company, cache, notes)
+    kpis = load_presentation_kpis(company, cache, notes)
     checks = [
-        P.check_promise(p, company.name, ts, today, official)
+        P.check_promise(p, company.name, ts, today, official, kpis)
         for p in P.extract_promises(company.name, ts)
     ]
     counts = Counter(c.status for c in checks)
@@ -109,8 +113,10 @@ def check_promises(
         + [
             METHOD_NOTE,
             "Kept/missed: company-level revenue promises are checked against official "
-            "consolidated results where the filing is readable; other promises against "
-            "numbers management stated on later calls. Comparisons are computed in code.",
+            "consolidated results; deliveries, orders and gross margin against the key-"
+            "metrics tables in the company's investor presentations; everything else against "
+            "numbers management stated on later calls. Comparisons are computed in code. "
+            "'Unverified' lists every source checked.",
         ],
     )
 
