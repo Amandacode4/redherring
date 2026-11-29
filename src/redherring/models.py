@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import datetime as dt
 from enum import StrEnum
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 DISCLAIMER = (
     "RedHerring flags items worth checking; it is not investment advice. "
@@ -55,6 +56,19 @@ class Citation(BaseModel):
     )
     url: str | None = None
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def source(self) -> str | None:
+        """Where the document came from, read off its URL: SEBI, NSE, BSE or the company's
+        own website (named by domain)."""
+        if not self.url:
+            return None
+        host = (urlparse(self.url).hostname or "").lower()
+        for key, name in (("sebi.gov.in", "SEBI"), ("nseindia", "NSE"), ("bseindia", "BSE")):
+            if key in host:
+                return name
+        return f"company website ({host.removeprefix('www.')})" if host else None
+
 
 class Document(BaseModel):
     doc_type: DocType
@@ -63,6 +77,9 @@ class Document(BaseModel):
     quarter: str | None = None
     url: str | None = None
     local_path: str | None = Field(default=None, description="Path in data/demo or data/cache")
+    source: str | None = Field(
+        default=None, description="Where it was found: SEBI, NSE, BSE, company website"
+    )
 
 
 class Company(BaseModel):

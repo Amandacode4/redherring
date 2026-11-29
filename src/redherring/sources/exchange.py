@@ -164,7 +164,11 @@ def parse_nse_announcements(rows: list[dict]) -> list[Document]:
         )
         docs.append(
             Document(
-                doc_type=doc_type, title=title[:200], date=date, url=r.get("attchmntFile") or None
+                doc_type=doc_type,
+                title=title[:200],
+                date=date,
+                url=r.get("attchmntFile") or None,
+                source="NSE",
             )
         )
     return sorted(docs, key=lambda d: d.date or dt.date.min, reverse=True)
@@ -203,27 +207,62 @@ def fetch_nse_announcements(
 def list_exchange_documents(
     company: Company, cache: Cache | None = None
 ) -> tuple[list[Document], list[str]]:
-    """Exchange filings for a company: live if possible, else the curated demo set.
+    """Filings for a company from every source that answers, merged and de-duplicated:
+    NSE announcements (live, else cached or the bundled snapshot), the curated demo list,
+    and the company's own investor-relations pages (when its website is known).
 
     Returns (documents, notes). Notes explain any fallback so the tool can say so.
     """
+    from redherring.sources import website  # local: website imports nothing from here
+
+    cache = cache or Cache()
     notes: list[str] = []
+    docs: list[Document] = []
     if company.nse_symbol:
         try:
-            docs, note = fetch_nse_announcements(company.nse_symbol, cache)
-            return docs, [note] if note else []
+            got, note = fetch_nse_announcements(company.nse_symbol, cache)
+            docs += got
+            if note:
+                notes.append(note)
         except SourceUnavailable as e:
             notes.append(f"NSE announcements unavailable ({e}).")
-    manifest = find_demo_manifest(company)
-    if manifest:
+    if not docs and (manifest := find_demo_manifest(company)):
         docs = [d for d in manifest.documents if d.doc_type not in SEBI_TYPES]
         notes.append(f"Using curated demo document list ({len(docs)} exchange filings).")
-        return docs, notes
-    notes.append(
-        "No exchange filings available offline for this company. You can pass local PDF "
-        "paths (e.g. a downloaded concall transcript) to the analysis tools instead."
-    )
-    return [], notes
+    domain = website_domain(company, cache)
+    if domain:
+        web, wnotes = website.website_documents(company, domain, cache)
+        notes += wnotes
+        docs += web
+    docs = dedupe_documents(docs)
+    if not docs:
+        notes.append(
+            "No filings found for this company from the exchanges or its website. You can "
+            "pass local PDF paths (e.g. a downloaded concall transcript) to the tools instead."
+        )
+    return docs, notes
+
+
+def website_domain(company: Company, cache: Cache) -> str | None:
+    """The company's website, recorded when its offer document was parsed."""
+    hit = cache.get(company.name, "website", "domain.txt")
+    return hit.path.read_text().strip() or None if hit else None
+
+
+def dedupe_documents(docs: list[Document]) -> list[Document]:
+    """The same filing found on several sources (or listed twice) is kept once: same URL,
+    or same type and file name. The first source listed wins."""
+    out, seen = [], set()
+    for d in docs:
+        name = (d.url or "").rsplit("/", 1)[-1].split("?")[0].lower()
+        keys = {("url", d.url)} if d.url else set()
+        if name:
+            keys.add(("name", d.doc_type, name))
+        if keys & seen:
+            continue
+        seen |= keys
+        out.append(d)
+    return out
 
 
 SEBI_TYPES = {DocType.DRHP, DocType.RHP, DocType.PROSPECTUS}

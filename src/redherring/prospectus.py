@@ -6,7 +6,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from redherring import lookup
+from redherring import jobs, lookup
 from redherring.analysis.red_flags import ProspectusData, run_checks
 from redherring.models import (
     Company,
@@ -22,8 +22,9 @@ from redherring.parsing.sections import locate_drhp_sections
 from redherring.sources import sebi
 from redherring.sources.cache import Cache, user_file
 from redherring.sources.http import SourceUnavailable
+from redherring.sources.website import website_from_text
 
-PARSER_VERSION = "10"  # bump to invalidate cached parses after parser changes
+PARSER_VERSION = "11"  # bump to invalidate cached parses after parser changes
 
 # The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
 _PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]
@@ -83,6 +84,9 @@ def parse_offer_document(
         offer_price=offer.offer_price(pdf),
         is_lender=offer.is_lender(pdf, secs),
         no_promoter=offer.has_no_promoter(pdf),
+        website=website_from_text(
+            pdf.text_range(1, min(3, pdf.page_count)), source_doc.split(" - ")[0]
+        ),  # fmt: skip
     )
     if data.no_promoter:
         data.promoter = None
@@ -124,7 +128,9 @@ def load_prospectus(
     )
     parsed_name = f"{sebi.filing_filename(filing)}.v{PARSER_VERSION}.json"
     if hit := cache.get(name, "parsed", parsed_name):  # parsed before (or bundled)
-        return ProspectusData.model_validate_json(hit.path.read_text()), doc, notes
+        data = ProspectusData.model_validate_json(hit.path.read_text())
+        _remember_website(name, data, cache)
+        return data, doc, notes
     try:
         fetched = sebi.download_filing(name, filing, cache)
     except SourceUnavailable as e:
@@ -137,9 +143,29 @@ def load_prospectus(
     hit = cache.get(name, "parsed", parsed_name)
     if hit:
         return ProspectusData.model_validate_json(hit.path.read_text()), doc, notes
+    jobs.progress("prospectus downloaded")
     data, n = parse_offer_document(fetched.path, doc.title, doc.doc_type, doc.url)
+    jobs.progress("prospectus read")
     cache.put(name, "parsed", parsed_name, data.model_dump_json().encode())
+    _remember_website(name, data, cache)
     return data, doc, notes + n
+
+
+def _remember_website(name: str, data: ProspectusData, cache: Cache) -> None:
+    """Record the company's website (from the offer document's cover) for the IR source."""
+    if data.website and not cache.get(name, "website", "domain.txt"):
+        cache.put(name, "website", "domain.txt", data.website.encode())
+
+
+def ensure_website(company: Company, cache: Cache) -> None:
+    """Make sure the company's website is known (it comes from the offer document)."""
+    if company is None or cache.get(company.name, "website", "domain.txt"):
+        return
+    try:
+        found = lookup.find_company(company.nse_symbol or company.name, cache=cache)
+        load_prospectus(company, found.documents, None, cache)
+    except Exception:  # noqa: BLE001 - without a prospectus we just don't know the site
+        return
 
 
 def scan_prospectus(

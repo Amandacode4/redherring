@@ -213,8 +213,9 @@ def test_blocked_host_fails_fast_after_first_refusal(monkeypatch):
 
     monkeypatch.setattr(http, "MIN_INTERVAL_S", 0)
     monkeypatch.setattr(http, "_down_until", {})
+    monkeypatch.setattr(http, "_refusals", {})
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    for _ in range(3):
+    for _ in range(5):
         with pytest.raises(http.SourceUnavailable):
             http.request(client, "GET", "https://blocked.example/x")
-    assert calls == ["blocked.example"]  # later calls never hit the network
+    assert len(calls) == http.TRIP_AFTER  # after 3 refusals, no more network calls

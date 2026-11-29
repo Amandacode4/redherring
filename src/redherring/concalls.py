@@ -48,6 +48,9 @@ def _transcripts(
     company, notes = _resolve(query, cache)
     if company is None:
         return None, [], notes or [f"No company matches {query!r}."]
+    from redherring.prospectus import ensure_website
+
+    ensure_website(company, cache)  # its IR pages are a source of transcripts
     ts, tnotes, coverage = load_transcripts_with_coverage(company, quarters, cache)
     out = _Notes(notes + tnotes)
     out.missing = sum(c.status in ("failed", "website_only") for c in coverage)

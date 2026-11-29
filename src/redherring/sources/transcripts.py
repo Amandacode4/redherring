@@ -10,8 +10,10 @@ from pydantic import BaseModel
 from redherring.models import Company, DocType, Document
 from redherring.parsing.transcript import (
     Transcript,
+    fiscal_quarter,
     linked_transcript_url,
     parse_transcript,
+    quarter_end,
     website_reference,
 )
 from redherring.sources import exchange
@@ -77,9 +79,20 @@ def load_transcripts_with_coverage(
             continue  # re-filed / corrected transcript for the same quarter
         seen.add(key)
         out.append(t)
+    # A filing we couldn't read is fine when another source gave us that quarter (the same
+    # transcript is usually on NSE and the company's website).
+    covered = set()
+    for cov in coverage:
+        if cov.status in ("failed", "website_only") and cov.filed:
+            guess = fiscal_quarter(cov.filed - dt.timedelta(days=50))
+            if guess in seen:
+                covered.add(cov.detail)
+                cov.status, cov.detail = "duplicate", ""
+    notes = [n for n in notes if n and n not in covered]
     if not docs:
-        notes.append("No concall transcripts found in exchange filings.")
-    return list(reversed(out)), notes, coverage
+        notes.append("No concall transcripts found in exchange filings or the company website.")
+    out.sort(key=lambda t: quarter_end(t.quarter) if t.quarter else dt.date.min)
+    return out, notes, coverage
 
 
 def _load_one(company: Company, d: Document, cache: Cache) -> tuple[Transcript | None, Coverage]:

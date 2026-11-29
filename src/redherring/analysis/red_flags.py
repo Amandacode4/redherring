@@ -46,6 +46,7 @@ class ProspectusData(BaseModel):
     no_promoter: bool = Field(
         default=False, description="The document says the company has no identifiable promoter"
     )
+    website: str | None = Field(default=None, description="Company website from the cover page")
     selling_investors: PromoterHolding | None = Field(
         default=None,
         description="Combined stake of the selling shareholders (existing investors) before and "
