@@ -128,5 +128,281 @@
       "prospectus: Low"
     ],
     "total_s": 192.0
+  },
+  "NYKAA": {
+    "symbol": "NYKAA",
+    "errors": [],
+    "timings": {
+      "find_company": 0.0,
+      "scan_prospectus": 39.2,
+      "check_promises": 0.1,
+      "tone_drift": 0.0,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.1,
+      "report_card": 0.4
+    },
+    "company": "FSN E-Commerce Ventures Limited",
+    "documents": {},
+    "website": "www.nykaa.com",
+    "prospectus": "FSN E-Commerce Ventures Limited",
+    "flags": [
+      "high: Most of the issue is existing shareholders selling",
+      "medium: Sharp improvement in the last year before the IPO",
+      "medium: Leverage and use of proceeds for debt repayment",
+      "medium: Large related party transactions"
+    ],
+    "checks_skipped": [
+      "promoter_drop",
+      "concentration"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: High"
+    ],
+    "total_s": 43.1
+  },
+  "LICI": {
+    "symbol": "LICI",
+    "errors": [],
+    "timings": {
+      "find_company": 0.0,
+      "scan_prospectus": 12.6,
+      "check_promises": 0.1,
+      "tone_drift": 0.0,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.0,
+      "report_card": 0.4
+    },
+    "company": "Life Insurance Corporation Of India",
+    "documents": {},
+    "website": "www.licindia.in",
+    "prospectus": "Life Insurance Corporation of India - Prospectus",
+    "flags": [
+      "high: Contingent liabilities / litigation large relative to net worth"
+    ],
+    "checks_skipped": [
+      "profit_without_cash",
+      "pre_ipo_jump",
+      "ofs_share",
+      "promoter_drop",
+      "concentration",
+      "rpt_vs_revenue"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: Moderate"
+    ],
+    "total_s": 64.5
+  },
+  "HYUNDAI": {
+    "symbol": "HYUNDAI",
+    "errors": [],
+    "timings": {
+      "find_company": 0.0,
+      "scan_prospectus": 7.7,
+      "check_promises": 438.9,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.0,
+      "report_card": 0.5
+    },
+    "company": "Hyundai Motor India Limited",
+    "documents": {
+      "NSE: concall_transcript": 9,
+      "NSE: investor_presentation": 9,
+      "NSE: quarterly_results": 8,
+      "NSE: insider_disclosure": 12,
+      "company website: concall_transcript": 16,
+      "company website: quarterly_results": 33,
+      "company website: investor_presentation": 15,
+      "company website: shareholding_pattern": 10
+    },
+    "website": "www.hyundai.com/in/en",
+    "prospectus": "Hyundai Motor India Limited - Prospectus",
+    "flags": [
+      "high: Most of the issue is existing shareholders selling",
+      "high: Promoter stake falls sharply through the IPO",
+      "high: Contingent liabilities / litigation large relative to net worth"
+    ],
+    "checks_skipped": [
+      "concentration",
+      "rpt_vs_revenue"
+    ],
+    "promises": {
+      "kept": 1,
+      "pending": 7,
+      "unverified": 3
+    },
+    "tone_quarters": 9,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "ok",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not applicable",
+      "insiders: Not enough data",
+      "prospectus: High"
+    ],
+    "total_s": 511.9
+  },
+  "BAJAJHFL": {
+    "symbol": "BAJAJHFL",
+    "errors": [],
+    "timings": {
+      "find_company": 0.1,
+      "scan_prospectus": 11.6,
+      "check_promises": 0.4,
+      "tone_drift": 0.2,
+      "say_vs_do": 0.2,
+      "trace_ipo_money": 0.1,
+      "report_card": 1.1
+    },
+    "company": "Bajaj Housing Finance Limited",
+    "documents": {
+      "NSE: concall_transcript": 9,
+      "NSE: investor_presentation": 10,
+      "NSE: quarterly_results": 10,
+      "NSE: insider_disclosure": 21,
+      "NSE: monitoring_agency_report": 4,
+      "NSE: deviation_statement": 2
+    },
+    "website": null,
+    "prospectus": "Prospectus - Bajaj Housing Finance Limited",
+    "flags": [],
+    "checks_skipped": [
+      "profit_without_cash",
+      "ofs_share",
+      "promoter_drop",
+      "debt_vs_proceeds",
+      "rpt_vs_revenue",
+      "contingent_vs_networth"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: Low"
+    ],
+    "total_s": 13.7
+  },
+  "TATATECH": {
+    "symbol": "TATATECH",
+    "errors": [],
+    "timings": {
+      "find_company": 3.1,
+      "scan_prospectus": 10.4,
+      "check_promises": 0.1,
+      "tone_drift": 0.0,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.0,
+      "report_card": 0.4
+    },
+    "company": "Tata Technologies Limited",
+    "documents": {},
+    "website": "www.tatatechnologies.com",
+    "prospectus": "Tata Technologies Limited - Prospectus",
+    "flags": [
+      "high: Dependence on a few customers",
+      "high: Contingent liabilities / litigation large relative to net worth",
+      "medium: Reported profit, but operating cash flow was negative",
+      "medium: Large related party transactions"
+    ],
+    "checks_skipped": [
+      "ofs_share",
+      "promoter_drop",
+      "debt_vs_proceeds"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: High"
+    ],
+    "total_s": 14.2
+  },
+  "HONASA": {
+    "symbol": "HONASA",
+    "errors": [],
+    "timings": {
+      "find_company": 11.1,
+      "scan_prospectus": 9.6,
+      "check_promises": 81.6,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.2,
+      "trace_ipo_money": 26.6,
+      "report_card": 0.7
+    },
+    "company": "Honasa Consumer Limited",
+    "documents": {
+      "company website: quarterly_results": 48,
+      "company website: investor_presentation": 15,
+      "company website: concall_transcript": 14,
+      "company website: shareholding_pattern": 12,
+      "company website: deviation_statement": 11,
+      "company website: monitoring_agency_report": 10
+    },
+    "website": "www.honasa.in",
+    "prospectus": "Honasa Consumer Limited - Prospectus",
+    "flags": [
+      "medium: Contingent liabilities / litigation large relative to net worth"
+    ],
+    "checks_skipped": [
+      "profit_without_cash",
+      "ofs_share",
+      "promoter_drop",
+      "debt_vs_proceeds",
+      "concentration"
+    ],
+    "promises": {
+      "pending": 3,
+      "unverified": 2
+    },
+    "tone_quarters": 12,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": "2026-09-30",
+    "money_status": "ok",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: As promised",
+      "insiders: Not enough data",
+      "prospectus: Low"
+    ],
+    "total_s": 129.8
   }
 }
