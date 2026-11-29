@@ -10,13 +10,18 @@ from redherring.analysis.scoring import (
     prospectus_risk_score,
 )
 from redherring.models import (
+    Company,
+    DocType,
+    Document,
     Finding,
     PromiseStatus,
     ReportCard,
     ResponseStatus,
     Severity,
+    SourceDate,
     TimelinePoint,
 )
+from redherring.sources import exchange
 from redherring.sources.cache import Cache
 
 
@@ -103,6 +108,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
                 Finding(source_tool="trace_ipo_money", severity=sev, summary=n, citations=cites)
             )
 
+    as_of = data_as_of(scan.company, scan.document, tone, money, cache)
     order = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
     findings.sort(key=lambda f: order[f.severity])
     notes += [f"Risk score: {RISK_FORMULA}", f"Credibility score: {CREDIBILITY_FORMULA}"]
@@ -132,4 +138,42 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         ipo_as_of_source=money.as_of_source,
         ipo_history=money.history,
         tone=tone.quarters,
+        data_as_of=as_of,
     )
+
+
+def data_as_of(company: Company, prospectus_doc: Document | None, tone, money, cache: Cache):  # noqa: ANN001, ANN201
+    """The newest filing behind each part of the card (dates are filing dates)."""
+    out: list[SourceDate] = []
+    try:
+        docs, _ = exchange.list_exchange_documents(company, cache)
+    except Exception:  # noqa: BLE001 - freshness is informational; never fail the card
+        docs = []
+
+    def newest(kind: DocType) -> Document | None:
+        dated = [d for d in docs if d.doc_type == kind and d.date]
+        return max(dated, key=lambda d: d.date) if dated else None
+
+    if t := newest(DocType.CONCALL_TRANSCRIPT):
+        q = tone.quarters[-1].quarter if tone.quarters else None
+        out.append(SourceDate(source="Latest earnings call", as_of=t.date,
+                              detail=f"{q} call transcript" if q else t.title))  # fmt: skip
+    if r := newest(DocType.QUARTERLY_RESULTS):
+        out.append(SourceDate(source="Latest quarterly results", as_of=r.date, detail="filed"))
+    if pr := newest(DocType.INVESTOR_PRESENTATION):
+        out.append(SourceDate(source="Latest investor presentation", as_of=pr.date))
+    if company.nse_symbol:
+        try:
+            rows, _ = exchange.fetch_shareholding(company.nse_symbol, cache)
+            if rows:
+                out.append(SourceDate(source="Shareholding pattern", as_of=rows[-1]["date"],
+                                      detail="date the pattern is as of"))  # fmt: skip
+        except Exception:  # noqa: BLE001
+            pass
+    if money.as_of:
+        out.append(SourceDate(source="IPO money report", as_of=money.as_of,
+                              detail=money.as_of_source))  # fmt: skip
+    if prospectus_doc:
+        out.append(SourceDate(source="Prospectus", as_of=prospectus_doc.date,
+                              detail=prospectus_doc.doc_type.value.upper()))  # fmt: skip
+    return out

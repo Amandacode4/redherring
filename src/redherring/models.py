@@ -295,6 +295,14 @@ class TimelinePoint(BaseModel):
     target: str | None = None
 
 
+class SourceDate(BaseModel):
+    """How fresh one input is: the newest filing of that kind that was used."""
+
+    source: str = Field(description="e.g. 'Latest earnings call', 'IPO money report'")
+    as_of: dt.date | None = None
+    detail: str | None = None
+
+
 class ReportCard(ToolResponse):
     company: Company | None = None
     prospectus_risk_score: float | None = Field(
@@ -312,3 +320,6 @@ class ReportCard(ToolResponse):
     ipo_as_of_source: str | None = None
     ipo_history: list[UtilisationPoint] = Field(default_factory=list)
     tone: list[QuarterTone] = Field(default_factory=list)
+    data_as_of: list[SourceDate] = Field(
+        default_factory=list, description="Newest filing used, per source"
+    )

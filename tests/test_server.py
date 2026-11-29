@@ -36,3 +36,13 @@ def test_report_card_is_an_mcp_app():
     html = asyncio.run(mcp.read_resource("ui://redherring/report-card.html"))
     body = html[0].content if hasattr(html[0], "content") else html[0].text
     assert "ui/notifications/tool-result" in body and "<script src" not in body
+
+
+def test_report_card_shows_data_as_of():
+    from pathlib import Path
+
+    from redherring.models import ReportCard
+
+    assert "data_as_of" in ReportCard.model_fields
+    html = (Path(__file__).parents[1] / "src/redherring/ui/report_card.html").read_text()
+    assert "d.data_as_of" in html and "Data as of" in html

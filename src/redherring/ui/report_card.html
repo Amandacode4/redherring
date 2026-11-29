@@ -39,6 +39,7 @@
   .q .dots { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; min-height: 14px; }
   .q .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
   .bar-row { margin: 8px 0; }
+  .dataasof { margin-top: 4px; font-size: 11px; }
   .asof { font-size: 13px; font-weight: 600; margin: -2px 0 6px; }
   .bar-name { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
   .bar-name span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -123,6 +124,9 @@
     app.append($("h1", {}, c.name),
       $("div", {class: "sub"}, [c.nse_symbol && `NSE: ${c.nse_symbol}`, c.listing_date && `listed ${c.listing_date}`]
         .filter(Boolean).join(" · ")));
+    const asof = d.data_as_of || [];
+    if (asof.length) app.append($("div", {class: "sub dataasof"}, "Data as of: " + asof
+      .map(x => `${x.source.replace(/^Latest /, "")} ${x.as_of || "?"}`).join(" · ")));
 
     app.append($("div", {class: "row"},
       gauge("Prospectus risk score (higher = more red flags)", d.prospectus_risk_score, true,
