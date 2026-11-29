@@ -152,8 +152,13 @@ def guidance_verdict(card: PromiseScorecard | None) -> tuple[Verdict, float | No
                 question=q,
                 label="Not enough history",
                 level="na",
-                reason=f"Only {resolved} of their {len(card.checks)} quantified targets can be "
-                "checked so far, too few to judge.",
+                reason=(
+                    f"Only {resolved} of the {len(card.checks)} quantified targets they set can "
+                    "be checked so far, too few to judge."
+                    if resolved
+                    else f"None of the {len(card.checks)} quantified target(s) they set can be "
+                    "checked yet, too few to judge."
+                ),
             ),
             gap,
             thumbs,
@@ -219,7 +224,7 @@ def money_verdict(money: IpoMoneyTrail | None, ofs_only: bool = False) -> tuple[
     ]
     moved = sum(c for _, c in cuts)
     share = 100 * moved / total if total else 0.0
-    used = sum(o.utilised_cr or 0 for o in money.objects)
+    used = sum(o.utilised_cr or 0 for o in planned)  # same basis as `total`
     approved = any("Approval cited" in n for n in money.notes)
     info = {
         "moved_cr": moved,
@@ -236,7 +241,7 @@ def money_verdict(money: IpoMoneyTrail | None, ofs_only: bool = False) -> tuple[
             question=q,
             label="As promised",
             level="good",
-            reason=f"As promised: {cr(used)} of the {cr(total)} raised has been spent, "
+            reason=f"As promised: {cr(used)} of the {cr(total)} planned has been spent, "
             f"on the uses stated in the prospectus (as of {_month(money.as_of)}).",
         ), info
     label, level = ("Mostly changed", "bad") if share >= 25 else ("Partly changed", "mixed")
@@ -498,6 +503,9 @@ def what_to_check(
                 f"Check whether they meet their {c.metric} target of {_fmt(c.target)} by "
                 f"{c.deadline} (said on the {c.quarter} call)."
             )
+    if vs["guidance"].label == "Not enough history":
+        out.append("Their track record on forecasts is too short to judge: note the targets "
+                   "they give on the next earnings calls and check them later.")  # fmt: skip
     if vs["guidance"].label in ("Unreliable", "Mixed"):
         out.append(
             "When they announce a new target, compare it with their track record above "

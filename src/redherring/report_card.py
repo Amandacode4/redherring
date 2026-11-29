@@ -143,9 +143,11 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         q = tone.quarters
         first = (q[0].hedging_score + q[1].hedging_score) / 2
         last = (q[-2].hedging_score + q[-1].hedging_score) / 2
-        way = "more" if last > first * 1.5 else "less" if last < first * 0.67 else "about as"
+        way = ("more cautious on calls than" if last > first * 1.5 else
+               "less cautious on calls than" if last < first * 0.67 else
+               "about as cautious on calls as")  # fmt: skip
         meaning.append(f"Tone (a weak, keyword-based signal): management now sounds {way} "
-                       "cautious on calls than when it listed.")  # fmt: skip
+                       "when it listed.")  # fmt: skip
 
     # Say when any part came from the bundled snapshot or a stale cache (live fetch failed).
     # That is a successful fallback, not a partial result.
