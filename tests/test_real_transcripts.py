@@ -18,7 +18,10 @@ def test_every_transcript_maps_to_a_quarter(symbol):
     ts, notes, cov = load_transcripts_with_coverage(company, None)
     assert cov, "no transcripts listed"
     for c in cov:
-        assert c.quarter, f"{symbol} transcript filed {c.filed} has no quarter"
+        # a filing we couldn't download (offline here) has no quarter yet, but must be
+        # reported with its reason; everything read must map to a quarter
+        if c.status != "failed":
+            assert c.quarter, f"{symbol} transcript filed {c.filed} has no quarter"
         assert c.status in {"parsed", "duplicate", "website_only", "failed"}
         if c.status in {"website_only", "failed"}:
             assert c.detail and c.detail in notes, "a skipped transcript must be in notes"
