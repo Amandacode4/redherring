@@ -83,5 +83,50 @@
       "prospectus: Not enough data"
     ],
     "total_s": 1.1
+  },
+  "PAYTM": {
+    "symbol": "PAYTM",
+    "errors": [],
+    "timings": {
+      "find_company": 0.0,
+      "scan_prospectus": 43.5,
+      "check_promises": 102.8,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 10.1,
+      "report_card": 0.5
+    },
+    "company": "One 97 Communications Limited",
+    "documents": {
+      "company website: investor_presentation": 15,
+      "company website: concall_transcript": 5,
+      "company website: quarterly_results": 6,
+      "company website: shareholding_pattern": 5,
+      "company website: deviation_statement": 6,
+      "company website: monitoring_agency_report": 1
+    },
+    "website": "www.paytm.com",
+    "prospectus": "One 97 Communications Limited",
+    "flags": [
+      "medium: Dependence on a few suppliers"
+    ],
+    "checks_skipped": [
+      "ofs_share",
+      "promoter_drop"
+    ],
+    "promises": {},
+    "tone_quarters": 5,
+    "say_vs_do": [],
+    "no_promoter": true,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not applicable",
+      "prospectus: Low"
+    ],
+    "total_s": 192.0
   }
 }

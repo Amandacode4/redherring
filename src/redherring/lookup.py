@@ -102,7 +102,7 @@ def _sebi_documents(
 
     try:
         fetched = cache.fetch(
-            company.name, "sebi_search", "filings.v5.json", _download,
+            company.name, "sebi_search", "filings.v6.json", _download,
             url=sebi.BASE, max_age=SEBI_SEARCH_MAX_AGE,
         )  # fmt: skip
     except SourceUnavailable as e:

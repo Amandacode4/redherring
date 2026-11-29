@@ -227,3 +227,39 @@ def test_sebi_relative_pdf_link_is_made_absolute():
     html = "<iframe src='../../../web/?file=/sebi_data/attachdocs/oct-2021/1635403630778.PDF'>"
     url = parse_pdf_url(html, "https://www.sebi.gov.in/filings/public-issues/oct-2021/x.html")
     assert url == "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2021/1635403630778.PDF"
+
+
+@pytest.mark.mock_http
+def test_remote_store_round_trip(monkeypatch, tmp_path):
+    import httpx
+
+    from redherring.sources import cache as cache_mod
+    from redherring.sources import remote_store
+
+    stored: dict[str, bytes] = {}
+
+    def handler(req):
+        key = req.url.path.split("/storage/v1/object/redherring-cache/")[1]
+        assert req.headers["apikey"] == "k"
+        if req.method == "POST":
+            stored[key] = req.content
+            return httpx.Response(200)
+        return httpx.Response(200, content=stored[key]) if key in stored else httpx.Response(404)
+
+    real = httpx.Client
+
+    def fake_client(**kw):
+        return real(transport=httpx.MockTransport(handler), **kw)
+
+    monkeypatch.setattr(remote_store.httpx, "Client", fake_client)
+    monkeypatch.setenv("REDHERRING_STORE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("REDHERRING_STORE_KEY", "k")
+    monkeypatch.setattr(cache_mod, "CACHE_DIR", tmp_path / "a")
+    c = cache_mod.Cache(root=tmp_path / "a", seed=tmp_path / "seed")
+    c.put("Acme Ltd", "parsed", "x.json", b'{"ok": 1}')
+    c.put("Acme Ltd", "prospectus", "big.pdf", b"%PDF")  # raw downloads never leave the disk
+    assert set(stored) == {"acme/parsed/x.json"}
+    # a fresh instance (empty disk) gets the parsed result back from the store
+    monkeypatch.setattr(cache_mod, "CACHE_DIR", tmp_path / "b")
+    fresh = cache_mod.Cache(root=tmp_path / "b", seed=tmp_path / "seed")
+    assert fresh.get("Acme Ltd", "parsed", "x.json").path.read_bytes() == b'{"ok": 1}'

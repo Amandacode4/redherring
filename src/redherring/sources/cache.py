@@ -19,6 +19,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from redherring.models import Company, Document
+from redherring.sources import remote_store
 from redherring.sources.http import SourceUnavailable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -69,6 +70,14 @@ class Cache:
         if not p.exists() and self.seed is not None:
             p = self.seed / slugify(company) / doc_type / filename
             seeded = True
+        if not p.exists() and doc_type in remote_store.PERSIST_KINDS and self.seed is not None:
+            # a restarted cloud instance: fetch the parsed result from the persistent store
+            remote = remote_store.get(f"{slugify(company)}/{doc_type}/{filename}")
+            if remote is not None:
+                p = self.path(company, doc_type, filename)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(remote)
+                seeded = False
         if not p.exists():
             return None
         meta = {}
@@ -91,6 +100,8 @@ class Cache:
         p.write_bytes(data)
         now = dt.datetime.now(dt.UTC)
         self._meta_path(p).write_text(json.dumps({"url": url, "fetched_at": now.isoformat()}))
+        if doc_type in remote_store.PERSIST_KINDS and self.seed is not None:
+            remote_store.put(f"{slugify(company)}/{doc_type}/{filename}", data)
         return Fetched(path=p, origin=Origin.NETWORK, url=url, fetched_at=now)
 
     def fetch(

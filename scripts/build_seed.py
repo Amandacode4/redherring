@@ -47,7 +47,7 @@ def main() -> None:
         "results_parsed": f".v{official.PARSER_VERSION}.json",
         "presentations_parsed": f".v{presentations.PARSER_VERSION}.json",
         "insider_texts": ".txt",
-        "sebi_search": "filings.v5.json",
+        "sebi_search": "filings.v6.json",
     }
     total = 0
     for sym in DEMO:
