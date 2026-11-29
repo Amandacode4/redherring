@@ -3,13 +3,13 @@
     "symbol": "SWIGGY",
     "errors": [],
     "timings": {
-      "find_company": 26.0,
-      "scan_prospectus": 8.7,
+      "find_company": 0.0,
+      "scan_prospectus": 0.0,
       "check_promises": 0.3,
-      "tone_drift": 0.2,
+      "tone_drift": 0.1,
       "say_vs_do": 0.2,
       "trace_ipo_money": 0.1,
-      "report_card": 0.9
+      "report_card": 0.8
     },
     "company": "Swiggy Limited",
     "documents": {
@@ -45,56 +45,62 @@
     "card_status": "partial",
     "verdicts": [
       "guidance: Not enough history",
-      "money: Mostly changed",
+      "money: As promised",
       "insiders: Not applicable",
       "prospectus: Low"
     ],
-    "total_s": 36.3
+    "total_s": 1.6
   },
   "ETERNAL": {
     "symbol": "ETERNAL",
     "errors": [],
     "timings": {
-      "find_company": 0.0,
-      "scan_prospectus": 0.0,
-      "check_promises": 0.2,
-      "tone_drift": 0.1,
-      "say_vs_do": 0.2,
-      "trace_ipo_money": 0.0,
-      "report_card": 0.6
+      "find_company": 16.8,
+      "scan_prospectus": 16.0,
+      "check_promises": 0.1,
+      "tone_drift": 0.0,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.1,
+      "report_card": 0.4
     },
     "company": "ETERNAL LIMITED",
     "documents": {},
-    "website": null,
-    "prospectus": null,
+    "website": "www.zomato.com",
+    "prospectus": "Zomato Limited",
     "flags": [],
-    "checks_skipped": [],
+    "checks_skipped": [
+      "pre_ipo_jump",
+      "promoter_drop",
+      "debt_vs_proceeds",
+      "concentration",
+      "rpt_vs_revenue"
+    ],
     "promises": {},
     "tone_quarters": 0,
     "say_vs_do": [],
-    "no_promoter": false,
+    "no_promoter": true,
     "money_as_of": null,
     "money_status": "partial",
     "card_status": "partial",
     "verdicts": [
       "guidance: Not enough history",
       "money: Not enough data",
-      "insiders: Not enough data",
-      "prospectus: Not enough data"
+      "insiders: Not applicable",
+      "prospectus: Low"
     ],
-    "total_s": 1.1
+    "total_s": 235.0
   },
   "PAYTM": {
     "symbol": "PAYTM",
     "errors": [],
     "timings": {
-      "find_company": 0.0,
-      "scan_prospectus": 43.5,
-      "check_promises": 102.8,
+      "find_company": 25.8,
+      "scan_prospectus": 9.6,
+      "check_promises": 0.1,
       "tone_drift": 0.1,
       "say_vs_do": 0.1,
-      "trace_ipo_money": 10.1,
-      "report_card": 0.5
+      "trace_ipo_money": 0.1,
+      "report_card": 0.4
     },
     "company": "One 97 Communications Limited",
     "documents": {
@@ -127,14 +133,14 @@
       "insiders: Not applicable",
       "prospectus: Low"
     ],
-    "total_s": 192.0
+    "total_s": 36.2
   },
   "NYKAA": {
     "symbol": "NYKAA",
     "errors": [],
     "timings": {
       "find_company": 0.0,
-      "scan_prospectus": 39.2,
+      "scan_prospectus": 8.6,
       "check_promises": 0.1,
       "tone_drift": 0.0,
       "say_vs_do": 0.1,
@@ -168,14 +174,14 @@
       "insiders: Not enough data",
       "prospectus: High"
     ],
-    "total_s": 43.1
+    "total_s": 9.4
   },
   "LICI": {
     "symbol": "LICI",
     "errors": [],
     "timings": {
-      "find_company": 0.0,
-      "scan_prospectus": 12.6,
+      "find_company": 7.7,
+      "scan_prospectus": 12.2,
       "check_promises": 0.1,
       "tone_drift": 0.0,
       "say_vs_do": 0.1,
@@ -210,30 +216,26 @@
       "insiders: Not enough data",
       "prospectus: Moderate"
     ],
-    "total_s": 64.5
+    "total_s": 20.6
   },
   "HYUNDAI": {
     "symbol": "HYUNDAI",
     "errors": [],
     "timings": {
-      "find_company": 0.0,
-      "scan_prospectus": 7.7,
-      "check_promises": 438.9,
-      "tone_drift": 0.1,
+      "find_company": 7.8,
+      "scan_prospectus": 7.6,
+      "check_promises": 0.1,
+      "tone_drift": 0.0,
       "say_vs_do": 0.1,
       "trace_ipo_money": 0.0,
-      "report_card": 0.5
+      "report_card": 0.3
     },
     "company": "Hyundai Motor India Limited",
     "documents": {
       "NSE: concall_transcript": 9,
       "NSE: investor_presentation": 9,
       "NSE: quarterly_results": 8,
-      "NSE: insider_disclosure": 12,
-      "company website: concall_transcript": 16,
-      "company website: quarterly_results": 33,
-      "company website: investor_presentation": 15,
-      "company website: shareholding_pattern": 10
+      "NSE: insider_disclosure": 12
     },
     "website": "www.hyundai.com/in/en",
     "prospectus": "Hyundai Motor India Limited - Prospectus",
@@ -247,11 +249,10 @@
       "rpt_vs_revenue"
     ],
     "promises": {
-      "kept": 1,
-      "pending": 7,
-      "unverified": 3
+      "pending": 3,
+      "unverified": 1
     },
-    "tone_quarters": 9,
+    "tone_quarters": 3,
     "say_vs_do": [],
     "no_promoter": false,
     "money_as_of": null,
@@ -263,14 +264,14 @@
       "insiders: Not enough data",
       "prospectus: High"
     ],
-    "total_s": 511.9
+    "total_s": 15.8
   },
   "BAJAJHFL": {
     "symbol": "BAJAJHFL",
     "errors": [],
     "timings": {
-      "find_company": 0.1,
-      "scan_prospectus": 11.6,
+      "find_company": 7.7,
+      "scan_prospectus": 11.5,
       "check_promises": 0.4,
       "tone_drift": 0.2,
       "say_vs_do": 0.2,
@@ -310,14 +311,14 @@
       "insiders: Not enough data",
       "prospectus: Low"
     ],
-    "total_s": 13.7
+    "total_s": 21.2
   },
   "TATATECH": {
     "symbol": "TATATECH",
     "errors": [],
     "timings": {
-      "find_company": 3.1,
-      "scan_prospectus": 10.4,
+      "find_company": 7.7,
+      "scan_prospectus": 10.2,
       "check_promises": 0.1,
       "tone_drift": 0.0,
       "say_vs_do": 0.1,
@@ -352,18 +353,18 @@
       "insiders: Not enough data",
       "prospectus: High"
     ],
-    "total_s": 14.2
+    "total_s": 18.7
   },
   "HONASA": {
     "symbol": "HONASA",
     "errors": [],
     "timings": {
-      "find_company": 11.1,
-      "scan_prospectus": 9.6,
-      "check_promises": 81.6,
+      "find_company": 7.7,
+      "scan_prospectus": 9.4,
+      "check_promises": 0.2,
       "tone_drift": 0.1,
-      "say_vs_do": 0.2,
-      "trace_ipo_money": 26.6,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.1,
       "report_card": 0.7
     },
     "company": "Honasa Consumer Limited",
@@ -403,19 +404,19 @@
       "insiders: Not enough data",
       "prospectus: Low"
     ],
-    "total_s": 129.8
+    "total_s": 18.4
   },
   "IREDA": {
     "symbol": "IREDA",
     "errors": [],
     "timings": {
       "find_company": 7.7,
-      "scan_prospectus": 24.2,
-      "check_promises": 1692.8,
+      "scan_prospectus": 12.2,
+      "check_promises": 20.5,
       "tone_drift": 0.1,
       "say_vs_do": 0.1,
-      "trace_ipo_money": 40.9,
-      "report_card": 41.1
+      "trace_ipo_money": 0.1,
+      "report_card": 40.8
     },
     "company": "Indian Renewable Energy Development Agency Limited",
     "documents": {
@@ -448,19 +449,19 @@
       "insiders: Not enough data",
       "prospectus: High"
     ],
-    "total_s": 1878.7
+    "total_s": 81.5
   },
   "WAAREEENER": {
     "symbol": "WAAREEENER",
     "errors": [],
     "timings": {
       "find_company": 7.7,
-      "scan_prospectus": 19.7,
+      "scan_prospectus": 8.9,
       "check_promises": 0.1,
       "tone_drift": 0.1,
       "say_vs_do": 0.1,
       "trace_ipo_money": 0.1,
-      "report_card": 0.5
+      "report_card": 0.4
     },
     "company": "Waaree Energies Limited",
     "documents": {},
@@ -487,19 +488,19 @@
       "insiders: Not enough data",
       "prospectus: Moderate"
     ],
-    "total_s": 89.2
+    "total_s": 17.4
   },
   "BHARTIHEXA": {
     "symbol": "BHARTIHEXA",
     "errors": [],
     "timings": {
       "find_company": 7.7,
-      "scan_prospectus": 20.9,
-      "check_promises": 39.0,
+      "scan_prospectus": 9.3,
+      "check_promises": 0.1,
       "tone_drift": 0.1,
       "say_vs_do": 0.1,
       "trace_ipo_money": 0.0,
-      "report_card": 0.5
+      "report_card": 0.4
     },
     "company": "Bharti Hexacom Limited",
     "documents": {
@@ -534,6 +535,6 @@
       "insiders: Not enough data",
       "prospectus: High"
     ],
-    "total_s": 91.1
+    "total_s": 17.7
   }
 }
