@@ -1,17 +1,20 @@
 """Cautious-language index across concalls. Deterministic, lexicon-based.
 
 Score = weighted cautious phrases per 1,000 words of *management* speech (moderator and
-analysts excluded; safe-harbour disclaimers removed).
+analysts excluded; safe-harbour disclaimers removed). Forward-looking uncertainty weighs
+more than mentions of problems:
 
-- Strong hedges (weight 2) express uncertainty or withheld commitment: "difficult to
-  predict", "visibility is limited", "subject to", "too early to say".
-- Moderate signals (weight 1) name problems or soften: "challenging", "headwinds",
-  "softness", "delays", "cautious", "depending on" (often just explanatory). Modal
-  verbs ("could", "may", "might") count only when the
-  subject is the business ("we could", "demand may"), not "people on this call might".
-- A sentence that says a problem is resolved ("behind us", "resolved", "overcome", "no
-  longer") doesn't count its problem words: "the service challenges are now behind us" is
-  confident, not cautious.
+- weight 2, withheld commitment or stated uncertainty: "difficult to predict", "visibility
+  is limited", "subject to", "too early to say", "not giving any timeline", "will not
+  share a number".
+- weight 1, modal uncertainty about the business: "we could", "demand may", "it might"
+  (not "people on this call might").
+- weight 0.5, softeners: "hopefully", "to some extent", "depending on", "we remain
+  cautious". Not counted in a sentence that reports an achievement or improvement.
+- weight 0.5, problem words ("challenge", "pressures", "delays", "headwinds"), counted only
+  in forward-looking sentences, and not when the sentence reports an achievement ("despite
+  a challenging environment, we sustained margin"), describes the past ("we had a capacity
+  challenge") or says the problem is resolved ("now behind us").
 
 It's a keyword method: read the example sentences before drawing conclusions.
 """
@@ -27,19 +30,28 @@ from redherring.parsing.transcript import Transcript
 STRONG = [
     r"difficult to (?:predict|say|comment|estimate|forecast|give (?:a|any) guidance)",
     r"hard to (?:say|predict|tell)",
+    r"(?:can't|cannot) predict",
     r"(?:limited|low|no) visibility",
     r"visibility (?:is|remains) (?:limited|low|poor|unclear)",
     r"uncertain(?:ty|ties)?",
     r"subject to",
     r"too early to (?:say|tell|comment|call)",
     r"not in a position to",
-    r"(?:can't|cannot|won't|will not|don't|do not|not) (?:give|giving|provide|share) (?:any |a )?"
-    r"(?:guidance|outlook|number|timeline)",
+    r"(?:can't|cannot|won't|will not|don't|do not|not) (?:give|giving|provide|providing|share|"
+    r"sharing) (?:any |a )?(?:guidance|outlook|number|timeline)",
     r"wait and watch",
     r"we(?:'ll| will) have to see",
     r"remains? to be seen",
 ]
-MODERATE = [
+SOFT = [
+    r"hopefully",
+    r"to some extent",
+    r"depend(?:s|ing|ent)? (?:up)?on",
+    r"(?:we|we're|we are|remain|remaining|stay|staying) (?:a bit |somewhat |slightly )?cautious",
+    r"temporar\w*",
+    r"volatil\w*",
+]
+PROBLEM_WORDS = [
     r"challeng\w*",
     r"headwinds?",
     r"soft(?:ness|er)",
@@ -49,31 +61,36 @@ MODERATE = [
     r"postpone\w*",
     r"deferr?(?:ed|al)",
     r"pressures?",
-    r"cautious\w*",
-    r"volatil\w*",
     r"slowdown",
     r"sluggish",
     r"weak(?:ness|er)",
-    r"temporar\w*",
-    r"hopefully",
-    r"to some extent",
-    r"depend(?:s|ing|ent)? (?:up)?on",  # often explanatory, so only a moderate signal
 ]
-# Words that describe problems; cancelled when the same sentence says they're resolved.
-PROBLEM = re.compile(
-    r"(?i)\b(challeng\w*|headwinds?|pressures?|delay\w*|weak(?:ness|er)|soft(?:ness|er)|"
-    r"slowdown|issues?)\b"
-)
 RESOLVED = re.compile(
     r"(?i)\b(behind us|resolved|overcome|addressed|fixed|no longer|turned the corner|"
     r"past us|eased|easing|largely over|in the past)\b"
+)
+ACHIEVED = re.compile(
+    r"(?i)\b(despite|sustained|sustain|improv\w*|achiev\w*|grew|grown|delivered|record|"
+    r"expanded|increased|reached|beat|held up|strong(?:er)?)\b"
+)
+PAST = re.compile(r"(?i)\b(had|was|were|faced|used to|last (?:quarter|year)|previously)\b")
+PAST_ABILITY = re.compile(
+    r"(?i)\b(earlier|was|were|had|started|during (?:the|this) quarter|last (?:quarter|year)|"
+    r"historically|in the quarter)\b"
+)
+FORWARD = re.compile(
+    r"(?i)\b(will|would|going forward|next (?:quarter|year|few)|coming|expect\w*|outlook|"
+    r"guidance|may|might|could|should|ahead)\b"
 )
 MODAL = re.compile(
     r"(?i)\b(?:we|it|there|demand|margins?|growth|volumes?|revenues?|sales|costs?|"
     r"prices?|the market|the business)\s+(?:also\s+|still\s+)?(could|may|might)\b"
 )
 STRONG_RX = re.compile(r"(?i)\b(?:" + "|".join(STRONG) + r")\b")
-MODERATE_RX = re.compile(r"(?i)\b(?:" + "|".join(MODERATE) + r")\b")
+SOFT_RX = re.compile(r"(?i)\b(?:" + "|".join(SOFT) + r")\b")
+PROBLEM_RX = re.compile(r"(?i)\b(?:" + "|".join(PROBLEM_WORDS) + r")\b")
+MODERATE_RX = re.compile(r"(?i)\b(?:" + "|".join(SOFT + PROBLEM_WORDS) + r")\b")
+PROBLEM = PROBLEM_RX
 _DISCLAIMER = re.compile(
     r"(?i)forward[-\s]*looking|safe[-\s]*harbo|non[-\s]*gaap|actual results may|"
     r"risks and uncertainties"
@@ -84,13 +101,20 @@ HEDGE_RX = MODERATE_RX
 
 
 def sentence_score(s: str) -> float:
-    """Weighted cautious-language hits in one sentence."""
+    """Weighted cautious-language hits in one sentence (weights in the module docstring)."""
     strong = len(STRONG_RX.findall(s))
-    moderate = MODERATE_RX.findall(s)
-    if RESOLVED.search(s):
-        moderate = [w for w in moderate if not PROBLEM.fullmatch(w)]
-    modals = len(MODAL.findall(s))
-    return 2.0 * strong + len(moderate) + 0.5 * modals
+    found = MODAL.findall(s)
+    if PAST_ABILITY.search(s):  # "earlier we could get", "we could minimize ... this quarter"
+        found = [m for m in found if m.lower() != "could"]
+    modals = len(found)
+    achieved = bool(ACHIEVED.search(s))
+    soft = 0 if achieved else len(SOFT_RX.findall(s))
+    forward = bool(FORWARD.search(s))
+    past_only = bool(PAST.search(s)) and not forward
+    problems = 0
+    if forward and not (achieved or past_only or RESOLVED.search(s)):
+        problems = len(PROBLEM_RX.findall(s))
+    return 2.0 * strong + 1.0 * modals + 0.5 * soft + 0.5 * problems
 
 
 def hedge_score(t: Transcript) -> tuple[float, list[str], int]:
@@ -127,24 +151,20 @@ def tone_by_quarter(company_name: str, transcripts: list[Transcript]) -> list[Qu
 
 
 def trend_summary(quarters: list[QuarterTone]) -> str | None:
-    """Plain wording: compare the average of the first two and last two quarters."""
+    """Compare the average of the first two quarters with the average of the last two, and
+    say so, naming the quarters, so the headline can be recomputed from the bars."""
     if len(quarters) < 4:
         return None
     first = sum(q.hedging_score for q in quarters[:2]) / 2
     last = sum(q.hedging_score for q in quarters[-2:]) / 2
-    span = f"{quarters[0].quarter}–{quarters[-1].quarter}"
+    a = f"{quarters[0].quarter}–{quarters[1].quarter}"
+    b = f"{quarters[-2].quarter}–{quarters[-1].quarter}"
+    pair = f"from {first:.2f} ({a} average) to {last:.2f} ({b} average) per 1,000 words"
     if first == 0:
-        return f"Cautious-language index rose from 0 to {last:.1f} per 1,000 words ({span})."
+        return f"Cautious-language index rose {pair}."
     ratio = last / first
     if ratio >= 1.5:
-        verb = "rose"
-    elif ratio <= 0.67:
-        verb = "fell"
-    else:
-        return (
-            f"Cautious-language index roughly steady ({first:.1f} → {last:.1f} per 1,000 words, "
-            f"{span})."
-        )
-    return (
-        f"Cautious-language index {verb} from {first:.1f} to {last:.1f} per 1,000 words ({span})."
-    )
+        return f"Cautious-language index rose {pair}."
+    if ratio <= 0.67:
+        return f"Cautious-language index fell {pair}."
+    return f"Cautious-language index roughly steady: {pair}."

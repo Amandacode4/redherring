@@ -136,7 +136,9 @@ def test_growth_not_compared_with_level():
 
 
 def test_hedge_score_and_trend():
-    t = T("Q1FY26", "It was a challenging quarter with headwinds and delays. " + "Fine. " * 50)
+    t = T(
+        "Q1FY26", "Demand could stay soft and we will face headwinds and delays. " + "Fine. " * 50
+    )
     score, examples, words = hedge_score(t)
     assert score > 0 and examples
     c = Citation(source_doc="x", doc_type=DocType.CONCALL_TRANSCRIPT)
@@ -144,7 +146,10 @@ def test_hedge_score_and_trend():
         QuarterTone(quarter=f"Q{i}FY26", hedging_score=s, citation=c)
         for i, s in enumerate([1, 1, 3, 3], 1)
     ]
-    assert trend_summary(qs).startswith("Cautious-language index rose from 1.0 to 3.0")
+    assert trend_summary(qs) == (
+        "Cautious-language index rose from 1.00 (Q1FY26–Q2FY26 average) to 3.00 "
+        "(Q3FY26–Q4FY26 average) per 1,000 words."
+    )
 
 
 def test_say_vs_do():
@@ -335,9 +340,41 @@ def test_hypothetical_is_not_a_confident_statement():
 
 
 def test_every_scored_quarter_has_examples():
-    t = T("Q2FY26", "Demand softness persisted this quarter. " + "Fine. " * 80)
+    t = T("Q2FY26", "Demand softness may persist next quarter. " + "Fine. " * 80)
     score, examples, _ = hedge_score(t)
-    assert score > 0 and examples == ["Demand softness persisted this quarter."]
+    assert score > 0 and examples == ["Demand softness may persist next quarter."]
+
+
+def test_achievements_and_past_problems_are_not_cautious():
+    from redherring.analysis.tone import sentence_score
+
+    for s in [
+        "Despite a challenging commodity environment, we sustained Auto gross margin at 30.5%.",
+        "Now, the ASP is improving because we are able to increase attachments, as well as to "
+        "some extent pricing.",
+        "Over the last quarter, we had a bit of a capacity challenge in service.",
+        "The service challenges are now behind us.",
+        "First, earlier we could get an inverted-duty refund only for the raw material part.",
+        "We could minimize the impact on margins during this quarter.",
+    ]:
+        assert sentence_score(s) == 0, s
+    assert sentence_score("We will not share a number today.") == 2
+    assert sentence_score("It will take a couple of years, and I am not giving any timeline.") == 2
+    # forward uncertainty outweighs a mention of a challenge
+    assert sentence_score("Demand may stay weak.") > sentence_score(
+        "We will keep working on the challenge."
+    )
+
+
+def test_trend_headline_reproducible_from_quarters():
+    import re
+
+    c = Citation(source_doc="x", doc_type=DocType.CONCALL_TRANSCRIPT)
+    vals = [1.51, 1.26, 1.02, 1.02, 2.39, 1.95]
+    qs = [QuarterTone(quarter=f"Q{i % 4 + 1}FY{25 + i // 4}", hedging_score=v, citation=c)
+          for i, v in enumerate(vals)]  # fmt: skip
+    nums = [float(x) for x in re.findall(r"(\d+\.\d\d) \(", trend_summary(qs))]
+    assert nums == [round((1.51 + 1.26) / 2, 2), round((2.39 + 1.95) / 2, 2)]
 
 
 # --- say vs do severity rules ---------------------------------------------------------
