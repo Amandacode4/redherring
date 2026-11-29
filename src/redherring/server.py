@@ -144,7 +144,12 @@ for _fn in (
 async def health(_request):  # noqa: ANN001, ANN201 - Starlette handler
     from starlette.responses import JSONResponse
 
-    return JSONResponse({"status": "ok", "server": "redherring", "version": "0.1.0"})
+    import os
+
+    commit = os.environ.get("RENDER_GIT_COMMIT", "")[:7] or None  # set by Render on deploy
+    return JSONResponse(
+        {"status": "ok", "server": "redherring", "version": "0.1.0", "commit": commit}
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
