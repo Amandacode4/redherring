@@ -1,0 +1,33 @@
+name: docker
+
+# Builds the same image Render deploys and checks it serves the demo set from the
+# bundled snapshot with NSE blocked. Replaces building Docker locally.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  hosted-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t redherring:ci .
+      - name: Health and tool list
+        run: |
+          docker run -d --name rh -p 8000:8000 redherring:ci
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 2; done
+          curl -sf localhost:8000/health
+          docker rm -f rh
+      - name: Report cards from the snapshot, NSE blocked
+        run: |
+          docker run --rm \
+            --add-host www.nseindia.com:127.0.0.1 \
+            --add-host nsearchives.nseindia.com:127.0.0.1 \
+            --add-host archives.nseindia.com:127.0.0.1 \
+            -v "$PWD/scripts:/app/scripts:ro" \
+            --entrypoint "" redherring:ci \
+            sh -c "cd /app && uv run --no-sync python scripts/hosted_check.py"
