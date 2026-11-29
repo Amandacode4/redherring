@@ -147,6 +147,11 @@ class Promise(BaseModel):
     )
     speaker: str | None = None
     quarter: str = Field(description="Quarter of the concall where it was said")
+    scope: str | None = Field(
+        default=None,
+        description="Segment or product the target is for, when the question or the "
+        "surrounding sentences name one (e.g. 'BESS'); None = company level",
+    )
     citation: Citation
 
 

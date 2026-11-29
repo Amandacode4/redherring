@@ -585,6 +585,31 @@ def _fmt_target(q: Quantity) -> str:
 _PRODUCT_LEVEL = re.compile(r"(?i)\b(launch\w*|product|model|variant|segment|vertical)\b")
 
 
+_COMPANY_WORDS = re.compile(r"(?i)\b(consolidated|company|overall|total|group)\b")
+_SEGMENT_CUE = re.compile(
+    r"\b(BESS|(?i:battery energy storage|energy storage)|"
+    r"(?:[A-Z][A-Za-z]+|(?i:cell|export|international|defen[cs]e|civil|storage)) "
+    r"(?i:segment|business|vertical|division)|"
+    r"(?:our|the) [A-Z][A-Za-z0-9]+ product)\b"
+)
+_SCOPED_METRICS = {"revenue", "volume", "orders", "revenue growth", "volume growth"}
+
+
+def scope_of(sentence: str, previous: str, question: str, metric: str) -> str | None:
+    """The segment or product a revenue/volume target is about, when the sentence itself,
+    the one before it, or the analyst's question names one ("On BESS, ...", "the BESS
+    business", "our Shakti product"). A sentence that says "consolidated"/"company" is
+    company level. Unsure: this reads context, so it can miss a scope; it never widens one."""
+    if metric not in _SCOPED_METRICS or _COMPANY_WORDS.search(sentence):
+        return None
+    for text in (sentence, previous, question):
+        m = _SEGMENT_CUE.search(text)
+        if m:
+            cue = re.sub(r"^(?:our|the) ", "", m[1])
+            return re.sub(r"(?i) (segment|business|vertical|division)$", "", cue)
+    return None
+
+
 def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[Promise]:
     """One promise per (metric, quantity) in a forward-looking management sentence.
 
@@ -598,10 +623,13 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
     for t in transcripts:
         if not t.quarter:
             continue
+        question = ""
         for turn in t.turns:
             if turn.role != "management":
+                question = turn.text if turn.role == "analyst" else question
                 continue
-            for s in sentences(turn.text):
+            sents = sentences(turn.text)
+            for k, s in enumerate(sents):
                 if len(s) > 500 or len(s) < 30 or _HEDGE_BLOCKLIST.search(s):
                     continue
                 if _NOT_COMMITMENT.search(s):
@@ -618,11 +646,17 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
                     metric = normalise_metric(metric, q.unit, number_kind(s, pos, q.unit), s, pos)
                     if metric is None or not unit_fits(metric, q.unit):
                         continue  # e.g. "capacity: 1,200 crore" or "revenue: 2%"
+                    scope = scope_of(s, sents[k - 1] if k else "", question, metric)
                     deadline = resolve_deadline(s, t.quarter)
                     inferred = deadline is None
                     if inferred:
                         deadline = add_quarters(t.quarter, DEFAULT_HORIZON_QUARTERS)
                     tgt = _fmt_target(q)
+                    if scope and any(
+                        p.scope == scope and p.metric == metric and p.deadline == deadline
+                        for p in out
+                    ):
+                        continue  # "7,000-8,000" then "6,000-7,000" units: one product target
                     key = (t.quarter, metric, tgt)
                     if key in seen:
                         # same target said twice on one call: keep the explicit deadline
@@ -654,6 +688,7 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
                             target=tgt,
                             deadline=deadline,
                             deadline_inferred=inferred,
+                            scope=scope,
                             speaker=turn.speaker,
                             quarter=t.quarter,
                             citation=cite(company_name, t, turn.page),
@@ -860,7 +895,7 @@ def _official_check(p: Promise, company_name: str, official, deadline_q: str):  
     """Settle a company-level revenue / revenue-growth promise on official results."""
     if official is None or p.metric not in ("revenue", "revenue growth"):
         return None
-    if not company_level(p.statement):
+    if p.scope or not company_level(p.statement):
         return None
     target_v, unit = _split_target(p.target or "")
     if deadline_q.startswith("FY"):
@@ -958,6 +993,8 @@ def check_promise(
     # A reported number far from the target is about something else (a segment vs the
     # whole company, a different period): only numbers of comparable size settle a promise.
     acts = [a for a in acts if comparable(a.value, target_v, unit)]
+    if p.scope:  # a segment target is only settled by a figure about that segment
+        acts = [a for a in acts if p.scope.lower() in a.sentence.lower()]
     if period_metric:
         # Growth/margin/share targets are judged on the deadline period itself: the quarters
         # of that fiscal year, or that one quarter.
@@ -1105,7 +1142,7 @@ def kpi_same_measure(value: float, target: float, unit: str) -> bool:
 
 
 def _kpi_check(p: Promise, kpis, deadline_q: str):  # noqa: ANN001, ANN202
-    if kpis is None or (p.metric or "") not in _KPI_FOR:
+    if kpis is None or p.scope or (p.metric or "") not in _KPI_FOR:
         return None
     target_v, unit = _split_target(p.target or "")
     kpi = _KPI_FOR[p.metric]
@@ -1148,7 +1185,11 @@ def unverified_reasons(p: Promise, deadline_q: str, official, kpis, covered) -> 
     metric = p.metric or "this metric"
     pos = next((q.pos for q in quantities(p.statement) if _fmt_target(q) == p.target), 0)
     out = []
-    if product_level(p.statement, pos, p.metric):
+    if p.scope:
+        out.append(f"the target is for {p.scope} (named in the question or the sentences "
+                   "around it), which results and presentation tables don't report "
+                   "separately")  # fmt: skip
+    elif product_level(p.statement, pos, p.metric):
         out.append("the target is for one product or segment, and filings report "
                    "company-level figures only")  # fmt: skip
     if p.metric == "capex":

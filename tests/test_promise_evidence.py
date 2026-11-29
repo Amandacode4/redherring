@@ -206,3 +206,38 @@ def test_full_year_target_not_settled_by_one_quarter():
     assert P.check_promise(p, "Acme", [said, q4], TODAY).status != PromiseStatus.KEPT
     assert P.quarter_only("EBITDA margin for Q4 FY'25 stood at 17.3%")
     assert not P.quarter_only("EBITDA margin for the full year stood at 17.3%")
+
+
+def _qa(quarter, question, *answers):
+    return Transcript(
+        quarter=quarter,
+        source_path="x",
+        turns=[Turn(speaker="Analyst", role="analyst", text=question, page=4)]
+        + [Turn(speaker="CEO", role="management", text=a, page=4) for a in answers],
+    )
+
+
+def test_product_guidance_answering_a_segment_question_is_scoped():
+    t = _qa(
+        "Q2FY26",
+        "On BESS, what are the assumptions behind your revenue guidance?",
+        "So, next quarter, when it launches, we should do about a ₹100 crore revenue, which "
+        "means about 7,000-8,000 products sold. If you look at it, that is about 6,000-7,000 "
+        "units next quarter, which we will deliver.",
+    )
+    ps = P.extract_promises("Acme", [t])
+    assert {(p.metric, p.scope) for p in ps} == {("revenue", "BESS"), ("volume", "BESS")}
+    kpis = _kpis(_pt("deliveries", "Q4FY26", 7500))
+    vol = next(p for p in ps if p.metric == "volume")
+    r = P.check_promise(vol, "Acme", [t, T("Q4FY26", "Volumes were good.")], TODAY, None, kpis)
+    assert r.status == PromiseStatus.UNVERIFIED and "for BESS" in r.evidence
+
+
+def test_company_guidance_is_not_scoped_by_a_segment_question():
+    t = _qa(
+        "Q4FY25",
+        "How is the cell business doing?",
+        "For Q1 FY26 we expect consolidated revenue of 800 crores.",
+    )
+    [p] = P.extract_promises("Acme", [t])
+    assert p.scope is None
