@@ -295,7 +295,7 @@ def insider_verdict(svd: SayVsDo | None) -> Verdict:
             reason="Not applicable: the company has no promoter (no founder or parent "
             "in control), so there's no promoter selling or pledging to check.",
         )
-    if svd.actions_reviewed == 0:
+    if svd.actions_reviewed == 0 and svd.shareholding_points == 0:
         return Verdict(
             area="insiders",
             question=q,

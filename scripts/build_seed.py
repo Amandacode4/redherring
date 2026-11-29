@@ -46,6 +46,7 @@ def main() -> None:
         "deviation_parsed": f".v{ipo_money.PARSER_VERSION}.json",
         "results_parsed": f".v{official.PARSER_VERSION}.json",
         "presentations_parsed": f".v{presentations.PARSER_VERSION}.json",
+        "website": "",  # domain.txt + the crawl's document list (so a fresh server needn't recrawl)
         "insider_texts": ".txt",
         "sebi_search": "filings.v6.json",
     }

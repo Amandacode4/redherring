@@ -288,6 +288,9 @@ class SayVsDo(ToolResponse):
         default=False,
         description="Shareholding filings show no promoter group, so promoter checks don't apply",
     )
+    shareholding_points: int = Field(
+        default=0, description="Quarterly shareholding filings read (0 = no data)"
+    )
 
 
 # --- trace_ipo_money ------------------------------------------------------------------

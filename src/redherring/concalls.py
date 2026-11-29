@@ -236,6 +236,7 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
         return SayVsDo(status=ResponseStatus.NOT_FOUND, notes=notes)
     actions = []
     no_promoter = False
+    n_points = 0
     if company.nse_symbol:
         try:
             rows, note = exchange.fetch_shareholding(company.nse_symbol, cache)
@@ -243,6 +244,7 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
                 notes.append(note)
             exchange.shareholding_counts(company.nse_symbol, rows, cache)
             pts = [ShareholdingPoint(**r) for r in rows]
+            n_points = len(pts)
             no_promoter = bool(pts) and all(p.promoter_pct == 0 for p in pts)
             if no_promoter:
                 notes.append(
@@ -299,6 +301,7 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
         contradictions=contradictions,
         actions_reviewed=len(actions),
         no_promoter=no_promoter,
+        shareholding_points=n_points,
         notes=notes
         + [
             "Promoter stake falls come from quarterly shareholding filings; they "
