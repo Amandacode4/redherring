@@ -255,6 +255,10 @@ class SayVsDo(ToolResponse):
     company: Company | None = None
     contradictions: list[Contradiction] = Field(default_factory=list)
     actions_reviewed: int = 0
+    no_promoter: bool = Field(
+        default=False,
+        description="Shareholding filings show no promoter group, so promoter checks don't apply",
+    )
 
 
 # --- trace_ipo_money ------------------------------------------------------------------

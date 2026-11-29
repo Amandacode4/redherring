@@ -182,11 +182,26 @@ def test_concentration_skipped_when_not_disclosed():
 
 
 # 7 -------------------------------------------------------------------------------------
-@pytest.mark.parametrize("gross,sev", [(60, Severity.HIGH), (20, Severity.MEDIUM), (5, None)])
-def test_rpt_vs_revenue(gross, sev):
-    rpt = RelatedPartySummary(page=8, fiscal="FY2023", gross_cr=gross, rows=4)
+@pytest.mark.parametrize(
+    "txn,basis,sev",
+    [
+        (60, "stated total", Severity.HIGH),
+        (60, "sum of rows", Severity.MEDIUM),  # an estimate is never HIGH
+        (20, "stated total", Severity.MEDIUM),
+        (5, "stated total", None),
+    ],
+)
+def test_rpt_vs_revenue(txn, basis, sev):
+    rpt = RelatedPartySummary(page=8, fiscal="FY2023", transactions_cr=txn, basis=basis, rows=4)
     r = rf.rpt_vs_revenue(data(fin={"revenue": [50, 80, 100]}, rpt=rpt))
     assert (r.flag.severity if r.flag else None) == sev
+
+
+def test_rpt_balances_do_not_count_toward_severity():
+    rpt = RelatedPartySummary(
+        page=8, fiscal="FY2023", transactions_cr=5, balances_cr=500, basis="sum of rows", rows=4
+    )
+    assert rf.rpt_vs_revenue(data(fin={"revenue": [50, 80, 100]}, rpt=rpt)).flag is None
 
 
 # 8 -------------------------------------------------------------------------------------

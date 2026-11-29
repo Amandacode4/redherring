@@ -159,7 +159,26 @@ _HOLD_ROW = re.compile(
 )
 
 
-def promoter_holding(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHolding | None:
+_NO_PROMOTER = re.compile(
+    r"(?i)(?:does not have|has no|there is no|without)\s+(?:an?\s+)?identifiable\s+promoters?"
+)
+
+
+def has_no_promoter(pdf: ParsedPdf) -> bool:
+    """The offer document says the company has no identifiable promoter (Swiggy, Zomato,
+    Paytm, Policybazaar, Delhivery...); usually on the cover page."""
+    return bool(_NO_PROMOTER.search(_WS.sub(" ", pdf.text_range(1, min(30, pdf.page_count)))))
+
+
+def selling_holders(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHolding | None:
+    """Combined pre/post stake of the selling shareholders (for companies with no promoter,
+    these are the existing investors), from the same summary table."""
+    return promoter_holding(pdf, sections, kind="selling")
+
+
+def promoter_holding(
+    pdf: ParsedPdf, sections: dict[str, Section], kind: str = "promoter"
+) -> PromoterHolding | None:
     blk = find_block(
         pdf,
         r"^(aggregate )?pre-offer (and post[- ]+offer )?shareholding of",
@@ -168,6 +187,17 @@ def promoter_holding(pdf: ParsedPdf, sections: dict[str, Section]) -> PromoterHo
         pages=summary_pages(pdf, sections),
     )
     if not blk:
+        return None
+    title = " ".join(ln for _, ln in blk.lines[:3]).lower()
+    mentions_promoter = any(re.match(r"(?i)^promoters?\b", ln.strip()) for _, ln in blk.lines)
+    if (
+        kind == "promoter"
+        and "selling shareholder" in title
+        and "promoter" not in title
+        and not mentions_promoter
+    ):
+        # a table of the selling shareholders with no promoter category: these are
+        # investors, never promoters (e.g. Swiggy's Accel / Elevation / Coatue rows)
         return None
     scope: str | None = None  # "in" (promoter / group), "out" (others), None (no headers)
     saw_out = False
@@ -373,11 +403,18 @@ def litigation_summary(pdf: ParsedPdf, sections: dict[str, Section]) -> Litigati
 
 class RelatedPartySummary(Cited):
     fiscal: str
-    gross_cr: float = Field(
-        description="Sum of every row in the summary RPT table for the latest full fiscal "
-        "year: transactions plus period-end balances, so an upper bound on RPT volume"
+    transactions_cr: float = Field(
+        description="Related-party transactions in the latest full fiscal year (₹ crore)"
+    )
+    balances_cr: float = Field(default=0.0, description="Period-end outstanding balances")
+    basis: str = Field(
+        description="'stated total' (the table's own Total row) or 'sum of rows' (an estimate)"
     )
     rows: int
+
+    @property
+    def gross_cr(self) -> float:  # kept for older callers
+        return self.transactions_cr + self.balances_cr
 
 
 def related_party_summary(
@@ -422,15 +459,55 @@ def related_party_summary(
         return None
     col = max(full, key=lambda i: periods[i].end)
     unit = _unit(blk.text, default=0.1)
-    gross = sum(abs(r.values[col] or 0.0) for r in rows) * unit
+    txn = bal = 0.0
+    stated = None
+    used = 0
+    in_balances = False
+    for r in rows:
+        label = _WS.sub(" ", r.label).strip()
+        v = abs(r.values[col] or 0.0)
+        if _RPT_TOTAL.search(label):
+            stated = v  # the table's own total; rows below it are outside it
+            break
+        if _RPT_SKIP.search(label):
+            continue  # revenue, ratios: not related-party amounts
+        # The "nature" column is usually filled only on the first row of each block, so a
+        # balance block ("Net amount payable", "Guarantee") runs until a transaction type
+        # ("Purchase of", "Sale of", "Remuneration"...) starts the next block.
+        if _RPT_BALANCE.search(label):
+            in_balances = True
+        elif _RPT_TXN.search(label):
+            in_balances = False
+        if in_balances:
+            bal += v
+        else:
+            txn += v
+        used += 1
     p = blk.start_page
     return RelatedPartySummary(
         page=p,
         page_label=pdf.page(p).label,
         fiscal=periods[col].label,
-        gross_cr=round(gross, 4),
-        rows=len(rows),
+        transactions_cr=round((stated if stated is not None else txn) * unit, 4),
+        balances_cr=round(bal * unit, 4),
+        basis="stated total" if stated is not None else "sum of rows",
+        rows=used,
     )
+
+
+_RPT_TOTAL = re.compile(r"(?i)^total\b.*related party transactions?\b(?!.*revenue)")
+_RPT_SKIP = re.compile(
+    r"(?i)revenue from operations|as a (?:%|percentage)|to revenue|^total\b|\(%\)|ratio"
+)
+_RPT_BALANCE = re.compile(
+    r"(?i)outstanding|balance|closing|payable|receivable|net amount|as at\b|as on\b|"
+    r"year[- ]end|^guarantee\b|guarantees? (?:given|outstanding)"
+)
+_RPT_TXN = re.compile(
+    r"(?i)purchase|sale of|sales\b|remuneration|rent\b|dividend|interest|loan (?:taken|given|"
+    r"repaid)|reimbursement|royalty|consideration|fees\b|consultancy|expenses|income\b|"
+    r"contribution|commission|service|investment"
+)
 
 
 # --- concentration --------------------------------------------------------------------

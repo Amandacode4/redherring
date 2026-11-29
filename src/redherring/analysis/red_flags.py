@@ -43,6 +43,14 @@ class ProspectusData(BaseModel):
     concentration: list[Concentration] = Field(default_factory=list)
     offer_price: float | None = Field(default=None, description="₹ per share, final prospectus")
     is_lender: bool = Field(default=False, description="Bank / NBFC / housing finance issuer")
+    no_promoter: bool = Field(
+        default=False, description="The document says the company has no identifiable promoter"
+    )
+    selling_investors: PromoterHolding | None = Field(
+        default=None,
+        description="Combined stake of the selling shareholders (existing investors) before and "
+        "after the offer, when the company has no promoter",
+    )
 
     def cite(self, item: Cited | LineItem) -> Citation:
         return Citation(
@@ -226,6 +234,15 @@ def ofs_share(d: ProspectusData) -> CheckResult:
         if share >= 99.9
         else ""
     )
+    inv = ""
+    if d.no_promoter and d.selling_investors and d.selling_investors.post_pct is not None:
+        si = d.selling_investors
+        inv = (
+            " The company has no promoter; the existing investors selling in the IPO hold "
+            f"{si.pre_pct:.1f}% of the company before it and {si.post_pct:.1f}% after."
+        )
+        evidence["selling_investors_pre_pct"] = si.pre_pct
+        evidence["selling_investors_post_pct"] = si.post_pct
     return CheckResult(
         check_id=cid,
         flag=RedFlag(
@@ -233,7 +250,7 @@ def ofs_share(d: ProspectusData) -> CheckResult:
             title="Most of the issue is existing shareholders selling",
             severity=sev,
             finding=f"{share:.0f}% of the issue (by {basis}) is an offer for sale, so that "
-            f"money goes to selling shareholders, not the company.{whole} "
+            f"money goes to selling shareholders, not the company.{whole}{inv} "
             "Worth checking who is selling and why.",
             evidence=evidence,
             citations=[d.cite(o)],
@@ -246,6 +263,13 @@ def ofs_share(d: ProspectusData) -> CheckResult:
 
 def promoter_drop(d: ProspectusData) -> CheckResult:
     cid = "promoter_drop"
+    if d.no_promoter:
+        return CheckResult(
+            check_id=cid,
+            skipped="Not applicable: the prospectus says the company has no identifiable "
+            "promoter (no founder or parent controls it), so there is no promoter stake to "
+            "track. Existing investors selling in the IPO are covered under the offer for sale.",
+        )
     ph = d.promoter
     if not ph:
         return CheckResult(check_id=cid, skipped="Promoter shareholding table not found.")
@@ -393,26 +417,32 @@ def rpt_vs_revenue(d: ProspectusData) -> CheckResult:
     rev = dict(d.financials.fy("revenue")).get(d.rpt.fiscal)
     if not rev:
         return CheckResult(check_id=cid, skipped=f"Revenue for {d.rpt.fiscal} not found.")
-    share = _pct(d.rpt.gross_cr, rev)
+    share = _pct(d.rpt.transactions_cr, rev)
     evidence = {
         "fiscal": d.rpt.fiscal,
-        "rpt_gross_cr": round(d.rpt.gross_cr, 2),
+        "rpt_transactions_cr": round(d.rpt.transactions_cr, 2),
+        "rpt_balances_cr": round(d.rpt.balances_cr, 2),
+        "basis": d.rpt.basis,
         "revenue_cr": round(rev, 2),
         "rpt_to_revenue_pct": share,
     }
     if share < 15:
         return CheckResult(check_id=cid)
-    # The figure is an upper bound (includes balances), so HIGH only when it is very large.
-    sev = Severity.HIGH if share >= 50 else Severity.MEDIUM
+    stated = d.rpt.basis == "stated total"
+    # Severity rests on transactions only. A figure we estimated by summing rows can't be
+    # HIGH: it may still include things the table's total would leave out.
+    sev = Severity.HIGH if stated and share >= 50 else Severity.MEDIUM
+    how = ("the table's own total" if stated else
+           "our sum of the table's transaction rows, an estimate")  # fmt: skip
     return CheckResult(
         check_id=cid,
         flag=RedFlag(
             id=cid,
             title="Large related party transactions",
             severity=sev,
-            finding=f"Related party amounts in {d.rpt.fiscal} total ₹{d.rpt.gross_cr:,.1f} cr, "
-            f"{share:.0f}% of revenue. This is a gross sum of the summary table (transactions and "
-            "period-end balances), so an upper bound; check who the counterparties are.",
+            finding=f"Transactions with related parties (people or firms linked to the "
+            f"company) in {d.rpt.fiscal} were ₹{d.rpt.transactions_cr:,.0f} cr, {share:.0f}% of "
+            f"revenue ({how}). Worth checking who the counterparties are and why.",
             evidence=evidence,
             citations=[d.cite(d.rpt), d.cite(d.financials.items["revenue"])],
         ),

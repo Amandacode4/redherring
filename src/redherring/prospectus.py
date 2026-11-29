@@ -23,7 +23,7 @@ from redherring.sources import sebi
 from redherring.sources.cache import Cache, user_file
 from redherring.sources.http import SourceUnavailable
 
-PARSER_VERSION = "8"  # bump to invalidate cached parses after parser changes
+PARSER_VERSION = "10"  # bump to invalidate cached parses after parser changes
 
 # The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
 _PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]
@@ -82,7 +82,11 @@ def parse_offer_document(
         concentration=offer.concentration(pdf, secs),
         offer_price=offer.offer_price(pdf),
         is_lender=offer.is_lender(pdf, secs),
+        no_promoter=offer.has_no_promoter(pdf),
     )
+    if data.no_promoter:
+        data.promoter = None
+        data.selling_investors = offer.selling_holders(pdf, secs)
     if data.offer:
         notes += data.offer.notes
     return data, notes
