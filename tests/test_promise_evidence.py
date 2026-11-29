@@ -188,3 +188,21 @@ def test_every_unverified_promise_names_sources_checked():
     assert r.status == PromiseStatus.UNVERIFIED
     for source in ("official results", "investor presentations", "later calls"):
         assert source in r.evidence
+
+
+def test_restated_guidance_without_time_frame_is_not_a_new_promise():
+    first = T("Q4FY25", "We expect EBITDA margin of 16.5% to 17.5% in FY26.")
+    again = T("Q2FY26", "Like I said, we will keep our EBITDA margin guidance of 16.5% to 17.5%.")
+    [p] = P.extract_promises("Acme", [first, again])
+    assert (p.quarter, p.deadline) == ("Q4FY25", "FY26")
+
+
+def test_full_year_target_not_settled_by_one_quarter():
+    said = T("Q3FY26", "We are confident of a gross margin of 50% plus for FY26.")
+    q4 = T(
+        "Q4FY26", "Gross profit for the quarter stood at INR95 crores with a gross margin of 67.6%."
+    )
+    [p] = P.extract_promises("Acme", [said])
+    assert P.check_promise(p, "Acme", [said, q4], TODAY).status != PromiseStatus.KEPT
+    assert P.quarter_only("EBITDA margin for Q4 FY'25 stood at 17.3%")
+    assert not P.quarter_only("EBITDA margin for the full year stood at 17.3%")

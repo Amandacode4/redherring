@@ -637,10 +637,14 @@ def extract_promises(company_name: str, transcripts: list[Transcript]) -> list[P
                             )
                         continue
                     if any(
-                        p.metric == metric and p.target == tgt and p.deadline == deadline
+                        p.metric == metric
+                        and p.target == tgt
+                        and (p.deadline == deadline or inferred)
                         for p in out
                     ):
-                        continue  # repeated guidance on a later call: keep the first
+                        # repeated guidance on a later call: keep the first. A repeat with
+                        # no time frame of its own restates the earlier promise.
+                        continue
                     seen[key] = len(out)
                     out.append(
                         Promise(
@@ -897,6 +901,18 @@ def _official_check(p: Promise, company_name: str, official, deadline_q: str):  
     )
 
 
+_QUARTER_WORDS = re.compile(r"(?i)\bquarter\b|\bq[1-4]\b")
+_YEAR_WORDS = re.compile(
+    r"(?i)full[- ]year|for the (?:whole )?year|annual|(?:financial|fiscal) year|year[- ]end|"
+    r"12 months|for (?:the )?fy\s*'?\d\d\b"
+)
+
+
+def quarter_only(sentence: str) -> bool:
+    """Does a reported number describe one quarter (not the full year)?"""
+    return bool(_QUARTER_WORDS.search(sentence)) and not _YEAR_WORDS.search(sentence)
+
+
 def check_promise(
     p: Promise,
     company_name: str,
@@ -957,6 +973,9 @@ def check_promise(
         # that covers the quarter after the deadline.
         lo, hi = said_end + dt.timedelta(days=1), dl_end + dt.timedelta(days=92)
     window = [a for a in acts if lo <= quarter_end(a.transcript.quarter) <= hi]
+    if period_metric and deadline_q.startswith("FY"):
+        # a full-year target needs a full-year number, not one quarter's
+        window = [a for a in window if not quarter_only(a.sentence)]
     when = f"by {deadline_q}" + (
         " (no time frame stated; assumed ~4 quarters)" if p.deadline_inferred else ""
     )
