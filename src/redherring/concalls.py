@@ -86,8 +86,10 @@ def check_promises(
     company, ts, notes = _transcripts(query, quarters, cache)
     if company is None:
         return PromiseScorecard(status=ResponseStatus.NOT_FOUND, notes=notes)
+    official = _official(company, cache, notes)
     checks = [
-        P.check_promise(p, company.name, ts, today) for p in P.extract_promises(company.name, ts)
+        P.check_promise(p, company.name, ts, today, official)
+        for p in P.extract_promises(company.name, ts)
     ]
     counts = Counter(c.status for c in checks)
     order = {
@@ -106,8 +108,9 @@ def check_promises(
         notes=notes
         + [
             METHOD_NOTE,
-            "Kept/missed compare numbers management later reported on "
-            "calls, in code; they are not checked against audited results.",
+            "Kept/missed: company-level revenue promises are checked against official "
+            "consolidated results where the filing is readable; other promises against "
+            "numbers management stated on later calls. Comparisons are computed in code.",
         ],
     )
 
@@ -159,6 +162,23 @@ def _filing_texts(company: Company, docs: list, cache: Cache) -> dict[str, str]:
         except Exception:  # noqa: BLE001 - a missing filing just means no quoted purpose
             continue
     return out
+
+
+def _official(company: Company, cache: Cache, notes: list[str]):  # noqa: ANN202
+    """Official consolidated revenue (₹ crore) by period, calibrated against the prospectus."""
+    from redherring.official import load_official_revenue
+    from redherring.prospectus import load_prospectus
+
+    try:
+        found = lookup.find_company(company.nse_symbol or company.name, cache=cache)
+        data, _, _ = load_prospectus(company, found.documents, None, cache)
+    except Exception:  # noqa: BLE001 - without a prospectus we just skip calibration
+        data = None
+    fy = {}
+    if data and "revenue" in data.financials.items:
+        it = data.financials.items["revenue"]
+        fy = {f"FY{lbl[2:]}": v for lbl, v in it.values.items() if lbl.startswith("FY") and v}
+    return load_official_revenue(company, cache, fy, notes)
 
 
 def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = None) -> SayVsDo:

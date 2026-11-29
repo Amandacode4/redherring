@@ -604,8 +604,71 @@ _STOCK_METRICS = {"capacity", "stores", "order book", "debt"}
 _PERIOD_SUFFIXES = ("growth", "margin", "market share", "utilisation")
 
 
+_TO_CRORE = {"crore": 1.0, "lakh": 0.01, "million": 0.1, "billion": 100.0}
+
+
+def company_level(statement: str) -> bool:
+    """Is a revenue promise about the whole company (not a segment or product)?"""
+    if re.search(r"(?i)\b(consolidated|total|overall|company(?:'s)?|group)\b", statement):
+        return True
+    for m in re.finditer(r"(?i)\b(revenue|sales|top[- ]?line)\b", statement):
+        words = re.findall(r"[A-Za-z']+", statement[max(0, m.start() - 25) : m.start()])
+        if words and words[-1].lower() not in _GENERIC_QUALIFIERS:
+            return False
+    return True
+
+
+def _official_check(p: Promise, company_name: str, official, deadline_q: str):  # noqa: ANN001, ANN202
+    """Settle a company-level revenue / revenue-growth promise on official results."""
+    if official is None or p.metric not in ("revenue", "revenue growth"):
+        return None
+    if not company_level(p.statement):
+        return None
+    target_v, unit = _split_target(p.target or "")
+    if deadline_q.startswith("FY"):
+        end, months = dt.date(2000 + int(deadline_q[2:]), 3, 31), 12
+    else:
+        end, months = quarter_end(deadline_q), 3
+    cur = official.revenue(end, months)
+    if not cur:
+        return None
+    value, point = cur
+    cites = [p.citation, official.citation(point)]
+    if p.metric == "revenue":
+        if unit not in _TO_CRORE:
+            return None
+        target_cr = target_v * _TO_CRORE[unit]
+        if not 0.55 <= value / target_cr <= 2.5:
+            return None  # not comparable: probably a segment or product target
+        actual, shown = value, f"₹{value:,.0f} cr"
+        ok = value >= target_cr * 0.98
+    else:
+        prev_end = end.replace(year=end.year - 1)
+        prev = official.revenue(prev_end, months)
+        if not prev or unit != "%":
+            return None
+        actual = round(100 * (value / prev[0] - 1), 1)
+        cites.append(official.citation(prev[1]))
+        shown = f"{actual:g}% (₹{value:,.0f} cr vs ₹{prev[0]:,.0f} cr a year earlier)"
+        ok = actual >= target_v - 0.02 * target_v
+    status = PromiseStatus.KEPT if ok else PromiseStatus.MISSED
+    period = "fiscal year" if months == 12 else "quarter"
+    return PromiseCheck(
+        promise=p,
+        status=status,
+        actual=shown.split(" (")[0],
+        evidence=f"Target {p.target} by {deadline_q}; official consolidated results for the "
+        f"{period} ended {end}: revenue {shown}.",
+        citations=cites,
+    )
+
+
 def check_promise(
-    p: Promise, company_name: str, transcripts: list[Transcript], today: dt.date
+    p: Promise,
+    company_name: str,
+    transcripts: list[Transcript],
+    today: dt.date,
+    official=None,  # noqa: ANN001 - OfficialRevenue | None
 ) -> PromiseCheck:
     """Resolve a promise against what management later reported on calls.
 
@@ -620,6 +683,9 @@ def check_promise(
     target_v, unit = _split_target(p.target or "")
     deadline_q = p.deadline or add_quarters(p.quarter, DEFAULT_HORIZON_QUARTERS)
     dl_end = deadline_end(deadline_q)
+    # Official results settle company-level revenue promises before anything said on calls.
+    if (res := _official_check(p, company_name, official, deadline_q)) is not None:
+        return res
     said_end = quarter_end(p.quarter)
     later = [t for t in transcripts if t.quarter and quarter_end(t.quarter) > said_end]
     covered = [t for t in later if quarter_end(t.quarter) >= dl_end]
@@ -643,7 +709,9 @@ def check_promise(
         # Growth/margin/share targets are judged on the deadline period itself: the quarters
         # of that fiscal year, or that one quarter.
         if deadline_q.startswith("FY"):
-            lo = dt.date(dl_end.year - 1, 3, 31) + dt.timedelta(days=1)
+            # A full-year target is settled by the full year (the Q4 call), not by a good
+            # or bad quarter along the way; earlier quarters only show progress.
+            lo = quarter_end(f"Q4{deadline_q}")
         else:
             lo = quarter_end(add_quarters(deadline_q, -1)) + dt.timedelta(days=1)
         hi = dl_end

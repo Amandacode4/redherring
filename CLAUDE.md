@@ -107,7 +107,8 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 ## Things future sessions must know
 - **Never trust a single utilisation source.** Use the newest of monitoring agency reports and Reg 32 deviation statements (`ipo_money.py`). Report the `as_of` date. Keep IPO and QIP sections apart (one PDF can hold both).
 - **Every listed transcript must map to a quarter** (`load_transcripts_with_coverage`). A transcript that can't be analysed goes in `notes` with the reason; never skip silently. `tests/test_real_transcripts.py` enforces this.
-- **Promise statuses**: `pending` only until a call covers the deadline. Inferred deadlines are flagged. Precision beats volume: don't loosen matching to hit a target count of resolved promises.
+- **Official results beat call transcripts** for company-level revenue promises (`official.py`, `parsing/results.py`). Results figures must agree across filings; never "fix" a scanned/OCR value by guessing.
+- **Promise statuses**: `pending` only until a call covers the deadline (full-year targets: until the year is over). Inferred deadlines are flagged. Precision beats volume: don't loosen matching to hit a target count of resolved promises.
 - **Units differ by filer** (₹ crore vs ₹ million, even within one company over time). Calibrate against the prospectus amounts; don't trust a unit label alone.
 - **Bump the parser version** (`PARSER_VERSION` in `prospectus.py`, `sources/transcripts.py`, `ipo_money.py`) whenever parsing changes, or stale cached parses will be served.
 - **Quote filings, don't characterise them.** E.g. pledges: quote the stated purpose instead of inferring motive.
@@ -118,7 +119,7 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - NSE announcements, shareholding history, equity list, bhavcopy, index closes: work
 - NSE quote / PIT / pledge APIs and the BSE API: blocked or empty for scripts; not used
 - Some companies (e.g. Hyundai) file only a cover letter for transcripts; the PDF is on their website
-- NSE `corporates-financial-results` API returns only ~3 old quarters; not usable for promise checking yet
+- NSE `corporates-financial-results` API returns only ~3 old quarters; results PDFs from announcements are used instead (some are scans with no text)
 - Docker/container runtime not installed on Aman's Mac (Nov 28); the image is untested, but its steps were verified on Python 3.12
 
 ## Working with Aman

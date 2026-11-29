@@ -27,7 +27,8 @@ Every claim used in the README, the demo script or the report card, checked agai
 | 12 | Ola: Sep 2025 pledge | NSE filing 10 Sep 2025: pledge over 10,71,70,404 shares (2.43%) "to secure certain debentures issued by the Krutrim Data Centre Private Limited" (converted from a non-disposal undertaking). | ✅ (purpose now quoted) |
 | 13 | Ola: cautious/hedging language "up 2.3x since listing" | That figure came from 6 of 10 quarters (4 transcripts weren't parsed) and a keyword count that treated "challenges are now behind us" as hedging. With all 10 quarters and the revised scorer: **rose from 1.4 to 2.2** per 1,000 words (average of first two vs last two quarters, Q1 FY25–Q2 FY27). | ❌ fixed (parser + scorer); docs updated |
 | 14 | DOMS hedging "up 2.9x" | With the revised scorer and all 12 quarters: **rose from 0.4 to 3.8** per 1,000 words (Q3 FY24–Q2 FY27). Example (Q2 FY27): "we really can't control the macroeconomic uncertainty and the volatility." | ❌ number changed; docs updated |
-| 15 | DOMS met most of its revenue-growth / EBITDA-margin guidance | check_promises: 6 resolved promises, 5 kept, 1 missed → credibility 83.3. E.g. FY26 revenue growth guided ~18% (Q4 FY25 call), Q3 FY26 call: "consolidated sales growth of 18.2%". Missed: Uniclan EBITDA margin "8-9% for the full year" (Q1 FY26) vs "EBITDA margins were close to 6.3%" (Q4 FY26). | ✅ |
+| 15a | Ola: Q1 FY26 revenue guidance ₹800–850 cr kept; Q1 FY27 guidance ₹500–550 cr missed | Q4 FY25 call: "we are sharing a revenue forecast of about 800-850 crores" for Q1; Q4 FY26 call: "Looking ahead to Q1 FY27, we expect … consolidated revenue of 500 to 550 crores". Official consolidated results (Aug 2026 filing, p.6, ₹ crore): "Revenue from operations **455** 265 **828** 2,253" for quarters ended Jun 30 2026 / Mar 31 2026 / Jun 30 2025 and FY26. Q1 FY26's 828 also appears in the Jul 2025 filing (cross-checked). | ✅ |
+| 15 | DOMS met most of its revenue-growth / EBITDA-margin guidance | check_promises: 6 resolved promises, 5 kept, 1 missed → credibility 83.3. E.g. FY26 revenue growth guided ~18% (Q4 FY25 call); official consolidated revenue FY26 ₹232,636.52 lakh vs FY25 ₹191,262.81 lakh (consolidated results: FY26 in the Aug and Nov 2026 filings, FY25 in the Aug 2025 and Jan 2026 filings) = **+21.6%**. Missed: Uniclan EBITDA margin "8-9% for the full year" (Q1 FY26) vs "EBITDA margins were close to 6.3%" (Q4 FY26). | ✅ |
 
 ## IPO money claims
 
@@ -51,7 +52,7 @@ Every claim used in the README, the demo script or the report card, checked agai
 
 | Company | Risk score | Credibility | Money trail as of |
 |---|---|---|---|
-| Ola Electric | 36 | not scored (1 resolved promise) | Sep 30, 2026 (97% used) |
+| Ola Electric | 36 | not scored (3 resolved promises: 2 kept, 1 missed) | Sep 30, 2026 (97% used) |
 | Hyundai | 75 | not scored (0 resolved) | n/a (100% offer for sale) |
 | ideaForge | 49 | not scored (1 resolved) | Jun 30, 2025 (100% used) |
 | DOMS | 61 | 83.3 (5 of 6 kept) | Jun 30, 2026 (100% used) |
@@ -59,4 +60,4 @@ Every claim used in the README, the demo script or the report card, checked agai
 ## What could not be verified
 
 - **Hyundai transcripts Q3 FY25–Q4 FY26**: NSE has only cover letters pointing to Hyundai's website, which doesn't expose the PDFs at a guessable URL. Those quarters aren't analysed, and the tool says so.
-- **Promise outcomes stated only in results filings**: kept/missed relies on numbers management states on later calls. Quarterly results PDFs aren't parsed yet (NSE's results API returns only three old quarters). Many Ola promises are therefore `unverified`, not `missed`.
+- **Promise outcomes beyond revenue**: only consolidated revenue is read from results filings. Margin, capacity and volume promises rely on what management states on later calls, so many Ola promises stay `unverified`. Several results filings (Ola Nov 2026; Hyundai; ideaForge) are scanned images without text and can't be read.
