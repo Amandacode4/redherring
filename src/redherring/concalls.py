@@ -276,6 +276,17 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
     else:
         allotments = []
         notes.append("No NSE symbol: insider actions not available.")
+    if not no_promoter:
+        from redherring.prospectus import prospectus_facts
+
+        facts = prospectus_facts(company, cache)
+        if facts is not None and facts.no_promoter:
+            no_promoter = True
+            notes.append(
+                "Not applicable: the prospectus says the company has no identifiable promoter "
+                "(no founder or parent in control), so there's no promoter selling or pledging "
+                "to check."
+            )
     contradictions = find_contradictions(company.name, ts, actions, allotments)
     if not contradictions:
         notes.append(

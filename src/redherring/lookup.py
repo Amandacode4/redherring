@@ -65,6 +65,15 @@ def title_matches(company_name: str, title: str) -> bool:
     return want[0][:5] in have and hits >= max(1, round(0.75 * len(want)))
 
 
+# Companies renamed after their IPO: SEBI's offer documents carry the old name, and no
+# source we can reach maps old names to new ones (NSE's name-change list blocks scripts).
+# Keep this short and factual; add entries only with a public rename announcement.
+FORMER_NAMES = {
+    "ETERNAL": "Zomato Limited",  # renamed Eternal Limited, Mar 2025
+    "PAYTM": "One 97 Communications Limited",
+}
+
+
 def _sebi_documents(
     company: Company, manifest: DemoManifest | None, cache: Cache
 ) -> tuple[list[Document], list[str]]:
@@ -76,11 +85,15 @@ def _sebi_documents(
         " ".join(raw[:2]) if len(raw) > 2 and re.fullmatch(r"[A-Za-z0-9.'-]+", raw[1]) else raw[0]
     )
 
+    former = FORMER_NAMES.get((company.nse_symbol or "").upper())
+
     def _download() -> bytes:
         found: dict[str, sebi.SebiFiling] = {}
-        for q in dict.fromkeys([full, short]):
+        for q in dict.fromkeys([full, short] + ([former] if former else [])):
             for f in sebi.search_filings(q):
-                if title_matches(company.name, f.title):
+                if title_matches(company.name, f.title) or (
+                    former and title_matches(former, f.title)
+                ):
                     found.setdefault(f.detail_url, f)
             if any(f.doc_type == "prospectus" for f in found.values()):
                 break  # the precise query already found the final prospectus

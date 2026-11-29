@@ -345,6 +345,11 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
             url=r.url,
         )
         numbered = sorted((x for x in r.rows if x.sn is not None), key=lambda x: x.sn)
+        # Object names from section 4(i) of any report (newest first).
+        names: dict[int, tuple[str, int | None, str | None]] = {}
+        for rep, _ in mars:
+            for sn_, nm in rep.object_names.items():
+                names.setdefault(sn_, (nm, rep.cost_page, rep.url))
         for i, item in enumerate(objects.items):
             row = _match_row(item, i, numbered)
             ou = ObjectUtilisation(
@@ -352,17 +357,14 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
             )
             if row:
                 numbered.remove(row)
+                if row.sn in names:
+                    ou.description = names[row.sn][0]
                 ou.revised_cr = round(row.proposed_cr, 2)
                 ou.utilised_cr = round(row.utilised_cr, 2)
                 ou.deviation_cr = round(row.proposed_cr - item.amount_cr, 2)
                 ou.as_of = r.quarter_ended
                 ou.citations.append(src.model_copy(update={"page": row.page}))
             trail.objects.append(ou)
-        # Object names from section 4(i) of any report (newest first).
-        names: dict[int, tuple[str, int | None, str | None]] = {}
-        for rep, _ in mars:
-            for sn_, nm in rep.object_names.items():
-                names.setdefault(sn_, (nm, rep.cost_page, rep.url))
         for row in numbered:  # objects in the report that the prospectus didn't have
             if row.sn in names:
                 label = names[row.sn][0]

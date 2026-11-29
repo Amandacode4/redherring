@@ -24,7 +24,7 @@ from redherring.sources.cache import Cache, user_file
 from redherring.sources.http import SourceUnavailable
 from redherring.sources.website import website_from_text
 
-PARSER_VERSION = "11"  # bump to invalidate cached parses after parser changes
+PARSER_VERSION = "12"  # bump to invalidate cached parses after parser changes
 
 # The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
 _PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]
@@ -153,8 +153,19 @@ def load_prospectus(
 
 def _remember_website(name: str, data: ProspectusData, cache: Cache) -> None:
     """Record the company's website (from the offer document's cover) for the IR source."""
-    if data.website and not cache.get(name, "website", "domain.txt"):
+    hit = cache.get(name, "website", "domain.txt")
+    if data.website and (not hit or hit.path.read_text().strip() != data.website):
         cache.put(name, "website", "domain.txt", data.website.encode())
+
+
+def prospectus_facts(company: Company, cache: Cache) -> ProspectusData | None:
+    """The parsed offer document (cached), or None."""
+    try:
+        found = lookup.find_company(company.nse_symbol or company.name, cache=cache)
+        data, _, _ = load_prospectus(company, found.documents, None, cache)
+        return data
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def ensure_website(company: Company, cache: Cache) -> None:

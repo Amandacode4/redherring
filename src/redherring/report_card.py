@@ -6,6 +6,7 @@ import datetime as dt
 import re
 
 from redherring import concalls, ipo_money, jobs, prospectus
+from redherring.analysis import verdicts as V
 from redherring.analysis.scoring import (
     CREDIBILITY_FORMULA,
     RISK_FORMULA,
@@ -126,6 +127,24 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
             )
 
     as_of = data_as_of(scan.company, scan.document, tone, money, cache)
+
+    # Plain-language verdicts first (rules in analysis/verdicts.py and docs/methodology.md).
+    g, gap, thumbs = V.guidance_verdict(card)
+    ofs_only = any(f.id == "ofs_share" and (f.evidence or {}).get("ofs_share_pct", 0) >= 99.9
+                   for f in scan.flags)  # fmt: skip
+    mv, minfo = V.money_verdict(money, ofs_only=ofs_only)
+    iv = V.insider_verdict(svd)
+    pv = V.prospectus_verdict(scan if scan.checks_run else None, risk)
+    vs = {"guidance": g, "money": mv, "insiders": iv, "prospectus": pv}
+    meaning = V.what_it_means(vs, gap, thumbs)
+    to_check = V.what_to_check(vs, minfo, card, svd, scan)
+    plain = V.plain_findings(scan, card, svd, money, mv.reason if minfo.get("cuts") else None)
+    if tone.trend:
+        meaning.append(
+            "Tone of the calls (a weak, keyword-based signal): "
+            + tone.trend[0].lower()
+            + tone.trend[1:]
+        )
     # Say when any part came from the bundled snapshot or a stale cache (live fetch failed).
     # That is a successful fallback, not a partial result.
     fallbacks = {n for x in (scan, card, tone, svd, money) for n in x.notes
@@ -140,6 +159,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         notes.insert(0, sorted(fallbacks)[0])
     order = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
     findings.sort(key=lambda f: order[f.severity])
+    notes += [f"Verdict rule. {r}" for r in V.RULES]
     notes += [f"Risk score: {RISK_FORMULA}", f"Credibility score: {CREDIBILITY_FORMULA}"]
     partial = any(r.status != ResponseStatus.OK for r in (scan, card, tone, svd, money))
     return ReportCard(
@@ -169,6 +189,10 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         tone=tone.quarters,
         data_as_of=as_of,
         snapshot_date=snapshot_date,
+        verdicts=list(vs.values()),
+        what_it_means=meaning[:5],
+        what_to_check=to_check,
+        findings=plain,
     )
 
 

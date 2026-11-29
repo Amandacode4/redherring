@@ -309,6 +309,12 @@ def promoter_drop(d: ProspectusData) -> CheckResult:
 
 def debt_vs_proceeds(d: ProspectusData) -> CheckResult:
     cid = "debt_vs_proceeds"
+    if d.is_lender:
+        return CheckResult(
+            check_id=cid,
+            skipped="Not applicable: the company is a lender (bank, NBFC or housing finance), "
+            "and borrowing money to lend it out is its business, so high debt is normal.",
+        )
     fin = d.financials
     if "total_borrowings" not in fin.items or "net_worth" not in fin.items:
         return CheckResult(check_id=cid, skipped="Borrowings or net worth not found.")

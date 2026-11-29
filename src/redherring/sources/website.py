@@ -30,8 +30,14 @@ from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
 
 MAX_PAGES = 25
-_IR_PATHS = ["investor-relations", "investors", "investor", "investor-relation", "ir",
-             "corporate/investor-relations"]  # fmt: skip
+_IR_PATHS = [
+    "investor-relations",
+    "investors",
+    "investor",
+    "investor-relation",
+    "ir",
+    "corporate/investor-relations",
+]
 _FOLLOW = re.compile(
     r"(?i)invest|financial|result|shareholder|share-holding|shareholding|disclosure|report|"
     r"presentation|transcript|earnings|concall|analyst|quarter|annual|announcement|filing|"
@@ -62,7 +68,7 @@ _KINDS: list[tuple[DocType, re.Pattern[str]]] = [
             r"(?i)financial[ _-]?results?|quarterly[ _-]?results?|"
             r"\bresults?\b|outcome"
         ),
-    ),  # fmt: skip
+    ),
     (DocType.PLEDGE_DISCLOSURE, re.compile(r"(?i)pledge|encumbrance")),
 ]
 _QUARTER = re.compile(r"(?i)\bQ([1-4])[\s_-]*(?:FY)?[\s_'-]*(?:20)?(\d{2})\b")
@@ -77,19 +83,40 @@ def registered_domain(host: str) -> str:
 
 
 def website_from_text(text: str, company_name: str) -> str | None:
-    """The company's own domain from an offer document's cover page: the www address whose
-    name shares a word with the company's name (covers also list registrars and banks)."""
-    words = {w for w in re.findall(r"[a-z]{3,}", company_name.lower())
-             if w not in ("limited", "ltd", "india", "private", "the", "and")}  # fmt: skip
-    cands = re.findall(r"(?i)\b(?:https?://)?(www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+)", text)
-    for c in cands:
-        host = c.lower().rstrip(".")
-        stem = registered_domain(host).split(".")[0]
+    """The company's own site ("www.swiggy.com", "www.hyundai.com/in/en") from an offer
+    document's cover. Covers also list registrars, banks and lead managers, so: a domain
+    sharing a word with the company's name wins; otherwise the first address printed
+    before the lead managers / registrar block (the company's contact block comes first)
+    that isn't a known intermediary. Never a guess beyond that."""
+    words = {
+        w
+        for w in re.findall(r"[a-z]{3,}", company_name.lower())
+        if w not in ("limited", "ltd", "india", "private", "the", "and")
+    }
+    found = [
+        (m.start(), m[1].lower().rstrip("./"))
+        for m in re.finditer(
+            r"(?i)\b(?:https?://)?(www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[a-z0-9/_-]*)?)", text
+        )
+    ]
+    hosts = [h for _, h in found]
+    # drop addresses cut off by a line break ("www.hyundai.co" before "www.hyundai.com/in/en")
+    cands = [(pos, h) for pos, h in found if not any(o != h and o.startswith(h) for o in hosts)]
+    stop = re.search(
+        r"(?i)book running lead manager|registrar to the (?:offer|issue)|"
+        r"global co-?ordinators",
+        text,
+    )
+    first = None
+    for pos, h in cands:
+        stem = registered_domain(h.split("/")[0]).split(".")[0]
         if _NOT_COMPANY.search(stem):
             continue
         if any(w in stem for w in words) or any(stem in w for w in words if len(stem) >= 4):
-            return host
-    return None  # only a name match counts: never guess
+            return h
+        if first is None and (stop is None or pos < stop.start()):
+            first = h
+    return first
 
 
 _NOT_TRANSCRIPT = re.compile(
@@ -140,13 +167,16 @@ def parse_links(page_html: str, base: str) -> list[tuple[str, str]]:
 
 def crawl(domain: str, max_pages: int = MAX_PAGES) -> tuple[list[Document], int]:
     """(documents, pages visited) from the company's IR pages."""
+    domain, _, base_path = domain.partition("/")
+    base_path = base_path.strip("/")
     root = registered_domain(domain)
 
     def own(url: str) -> bool:
         host = urlparse(url).hostname or ""
         return host == root or host.endswith("." + root)
 
-    start = [f"https://{domain}/"] + [f"https://{domain}/{p}" for p in _IR_PATHS]
+    base = f"https://{domain}/" + (base_path + "/" if base_path else "")
+    start = [base] + [base + p for p in _IR_PATHS]
     queue: list[tuple[str, int]] = [(u, 0) for u in start]
     seen: set[str] = set()
     pdfs: dict[str, str] = {}
@@ -179,8 +209,15 @@ def crawl(domain: str, max_pages: int = MAX_PAGES) -> tuple[list[Document], int]
         kind = classify(label)
         if kind is None:
             continue
-        docs.append(Document(doc_type=kind, title=(text or name)[:200], date=_date_of(label, link),
-                             url=link, source="company website"))  # fmt: skip
+        docs.append(
+            Document(
+                doc_type=kind,
+                title=(text or name)[:200],
+                date=_date_of(label, link),
+                url=link,
+                source="company website",
+            )
+        )
     return docs, visited
 
 
@@ -194,18 +231,27 @@ def website_documents(
 
     def _crawl() -> bytes:
         docs, visited = crawl(domain)
-        return json.dumps({"visited": visited,
-                           "docs": [d.model_dump(mode="json") for d in docs]}).encode()  # fmt: skip
+        return json.dumps(
+            {"visited": visited, "docs": [d.model_dump(mode="json") for d in docs]}
+        ).encode()
 
     try:
-        hit = cache.fetch(company.name, "website", "documents.json", _crawl,
-                          url=f"https://{domain}/", max_age=dt.timedelta(days=1))  # fmt: skip
+        hit = cache.fetch(
+            company.name,
+            "website",
+            "documents.json",
+            _crawl,
+            url=f"https://{domain}/",
+            max_age=dt.timedelta(days=1),
+        )
     except SourceUnavailable as e:
         return [], [f"Company website {domain} unreachable ({e})."]
     data = json.loads(hit.path.read_text())
     docs = [Document.model_validate(d) for d in data["docs"]]
-    note = (f"Company website {domain}: {len(docs)} filing(s) found on "
-            f"{data['visited']} investor page(s).")  # fmt: skip
+    note = (
+        f"Company website {domain}: {len(docs)} filing(s) found on "
+        f"{data['visited']} investor page(s)."
+    )
     if not docs:
         note += " Its investor pages may be built with JavaScript, which we don't run."
     return docs, [note]

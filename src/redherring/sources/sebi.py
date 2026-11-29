@@ -86,7 +86,7 @@ def parse_pdf_url(detail_html: str, detail_url: str) -> str | None:
         src = urljoin(detail_url, html.unescape(m[1]))
         file = parse_qs(urlparse(src).query).get("file")
         if file:
-            return file[0]
+            return urljoin(BASE + "/", file[0])  # older filings give a site-relative path
     m2 = _PDF_LINK.search(detail_html)
     return m2[0] if m2 else None
 

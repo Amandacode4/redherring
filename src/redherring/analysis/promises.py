@@ -915,6 +915,7 @@ def _official_check(p: Promise, company_name: str, official, deadline_q: str):  
             return None  # not comparable: probably a segment or product target
         actual, shown = value, f"₹{value:,.0f} cr"
         ok = value >= target_cr * 0.98
+        tv, av = target_cr, value
     else:
         prev_end = end.replace(year=end.year - 1)
         prev = official.revenue(prev_end, months)
@@ -924,12 +925,15 @@ def _official_check(p: Promise, company_name: str, official, deadline_q: str):  
         cites.append(official.citation(prev[1]))
         shown = f"{actual:g}% (₹{value:,.0f} cr vs ₹{prev[0]:,.0f} cr a year earlier)"
         ok = actual >= target_v - 0.02 * target_v
+        tv, av = target_v, actual
     status = PromiseStatus.KEPT if ok else PromiseStatus.MISSED
     period = "fiscal year" if months == 12 else "quarter"
     return PromiseCheck(
         promise=p,
         status=status,
         actual=shown.split(" (")[0],
+        target_value=tv,
+        actual_value=av,
         evidence=f"Target {p.target} by {deadline_q}; official consolidated results for the "
         f"{period} ended {end}: revenue {shown}.",
         citations=cites,
@@ -1023,6 +1027,9 @@ def check_promise(
             promise=p,
             status=PromiseStatus.KEPT,
             actual=f"{hit.value:g}{unit}",
+            target_value=target_v,
+            actual_value=hit.value,
+            lower_is_better=lower_better,
             evidence=f"Target {p.target} {when}; reported in {hit.transcript.quarter}: "
             f'"{hit.sentence}"',
             citations=[p.citation, cite(company_name, hit.transcript, hit.page)],
@@ -1047,6 +1054,9 @@ def check_promise(
             promise=p,
             status=PromiseStatus.MISSED,
             actual=f"{a.value:g}{unit}",
+            target_value=target_v,
+            actual_value=a.value,
+            lower_is_better=lower_better,
             evidence=f"Target {p.target} {when}; reported in {a.transcript.quarter}: "
             f'"{a.sentence}"',
             citations=[p.citation, cite(company_name, a.transcript, a.page)],
@@ -1172,6 +1182,9 @@ def _kpi_check(p: Promise, kpis, deadline_q: str):  # noqa: ANN001, ANN202
         promise=p,
         status=PromiseStatus.KEPT if ok else PromiseStatus.MISSED,
         actual=shown,
+        target_value=target_v,
+        actual_value=value,
+        lower_is_better=lower_better,
         evidence=f"Target {p.target} by {deadline_q}; the company's {src} reports {name} of "
         f"{shown} for {label}"
         + (" (vehicle deliveries used as the volume measure)" if kpi == "deliveries" else "")

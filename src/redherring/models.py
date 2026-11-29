@@ -196,7 +196,19 @@ class PromiseCheck(BaseModel):
     status: PromiseStatus
     evidence: str
     actual: str | None = Field(default=None, description="Reported outcome, computed in code")
+    target_value: float | None = Field(default=None, description="Target, in actual's units")
+    actual_value: float | None = Field(default=None, description="Reported value (numeric)")
+    lower_is_better: bool = False
     citations: list[Citation] = Field(default_factory=list)
+
+    @property
+    def shortfall_pct(self) -> float | None:
+        """How far a missed target fell short, as % of the target (0 if met)."""
+        t, a = self.target_value, self.actual_value
+        if t is None or a is None or t <= 0:
+            return None
+        gap = (a - t) / t if self.lower_is_better else (t - a) / t
+        return round(max(0.0, 100 * gap), 1)
 
 
 class PromiseScorecard(ToolResponse):
@@ -283,6 +295,9 @@ class SayVsDo(ToolResponse):
 
 class ObjectUtilisation(BaseModel):
     object: str = Field(description="Stated object of the issue")
+    description: str | None = Field(
+        default=None, description="How the monitoring agency report describes it"
+    )
     planned_cr: float | None = Field(
         default=None, description="₹ crore, per prospectus (None = object added after the IPO)"
     )
@@ -298,6 +313,15 @@ class ObjectUtilisation(BaseModel):
     as_of: dt.date | None = None
     planned_by: str | None = None  # deprecated: use as_of
     citations: list[Citation] = Field(default_factory=list)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def short_name(self) -> str:
+        """A short label for the object ("Battery cell plant (OCT)", "R&D"); the full legal
+        wording stays in `object`."""
+        from redherring.analysis.verdicts import short_object_name
+
+        return short_object_name(self.object, self.description)
 
 
 class UtilisationPoint(BaseModel):
@@ -341,6 +365,27 @@ class TimelinePoint(BaseModel):
     target: str | None = None
 
 
+class Verdict(BaseModel):
+    """One plain-language answer at the top of the report card, from published rules."""
+
+    area: str = Field(description="guidance | money | insiders | prospectus")
+    question: str
+    label: str = Field(description="e.g. 'Mixed', 'Mostly changed', 'Not applicable'")
+    level: str = Field(description="good | mixed | bad | na (for colour)")
+    reason: str = Field(description="One line, plain English, with numbers in context")
+    supporting: str | None = Field(default=None, description="The score behind it, explained")
+
+
+class PlainFinding(BaseModel):
+    """A finding rewritten for a general reader: what happened, why it matters, source."""
+
+    area: str
+    severity: Severity
+    what: str = Field(description="One plain sentence: what happened")
+    why: str = Field(description="Why it matters")
+    citations: list[Citation] = Field(default_factory=list)
+
+
 class SourceDate(BaseModel):
     """How fresh one input is: the newest filing of that kind that was used."""
 
@@ -368,6 +413,12 @@ class ReportCard(ToolResponse):
     tone: list[QuarterTone] = Field(default_factory=list)
     data_as_of: list[SourceDate] = Field(
         default_factory=list, description="Newest filing used, per source"
+    )
+    verdicts: list[Verdict] = Field(default_factory=list, description="Read these first")
+    what_it_means: list[str] = Field(default_factory=list)
+    what_to_check: list[str] = Field(default_factory=list)
+    findings: list[PlainFinding] = Field(
+        default_factory=list, description="Plain-language findings grouped by verdict area"
     )
     snapshot_date: dt.date | None = Field(
         default=None,

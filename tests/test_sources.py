@@ -219,3 +219,11 @@ def test_blocked_host_fails_fast_after_first_refusal(monkeypatch):
         with pytest.raises(http.SourceUnavailable):
             http.request(client, "GET", "https://blocked.example/x")
     assert len(calls) == http.TRIP_AFTER  # after 3 refusals, no more network calls
+
+
+def test_sebi_relative_pdf_link_is_made_absolute():
+    from redherring.sources.sebi import parse_pdf_url
+
+    html = "<iframe src='../../../web/?file=/sebi_data/attachdocs/oct-2021/1635403630778.PDF'>"
+    url = parse_pdf_url(html, "https://www.sebi.gov.in/filings/public-issues/oct-2021/x.html")
+    assert url == "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2021/1635403630778.PDF"
