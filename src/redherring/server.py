@@ -142,9 +142,9 @@ for _fn in (
 
 @mcp.custom_route("/health", methods=["GET"])
 async def health(_request):  # noqa: ANN001, ANN201 - Starlette handler
-    from starlette.responses import JSONResponse
-
     import os
+
+    from starlette.responses import JSONResponse
 
     commit = os.environ.get("RENDER_GIT_COMMIT", "")[:7] or None  # set by Render on deploy
     return JSONResponse(
