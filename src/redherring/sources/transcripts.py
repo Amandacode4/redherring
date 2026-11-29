@@ -19,6 +19,7 @@ from redherring.parsing.transcript import (
 from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
+from redherring.sources.website import quarter_label
 
 PARSER_VERSION = "7"
 
@@ -67,6 +68,12 @@ def load_transcripts_with_coverage(
     for d in docs:  # newest first
         if quarters is not None and len(out) >= quarters:
             break
+        q = quarter_label(f"{d.title} {d.url}") if d.source == "company website" else None
+        if q and q in seen:
+            # the same quarter's transcript is already in hand (from another source):
+            # don't download a second copy just to find that out
+            coverage.append(Coverage(filed=d.date, quarter=q, status="duplicate", url=d.url))
+            continue
         t, cov = _load_one(company, d, cache)
         coverage.append(cov)
         if t is None:

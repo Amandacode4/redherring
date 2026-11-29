@@ -112,11 +112,14 @@ class Cache:
         download: Callable[[], bytes],
         url: str | None = None,
         max_age: dt.timedelta | None = None,
+        live_first: bool = True,
     ) -> Fetched:
         """Return a fresh-enough cached copy, else download; if download fails, stale cache.
 
         `max_age=None` means the document never changes (e.g. a filed prospectus), so any
-        cached copy is used without hitting the network.
+        cached copy is used without hitting the network. Bundled-snapshot data with a max_age
+        is re-fetched live first (for blocked sources it then falls back), unless
+        `live_first=False`, when a fresh-enough snapshot copy is used as it is.
         """
         cached = self.get(company, doc_type, filename)
         fresh = cached is not None and (
@@ -125,7 +128,7 @@ class Cache:
         )
         # Bundled snapshot data that can go stale (max_age set) always tries live first, so
         # a response only uses the snapshot when the source is unreachable, and says so.
-        if fresh and not (cached.origin == Origin.DEMO and max_age is not None):
+        if fresh and not (cached.origin == Origin.DEMO and max_age is not None and live_first):
             return cached
         try:
             return self.put(company, doc_type, filename, download(), url=url)

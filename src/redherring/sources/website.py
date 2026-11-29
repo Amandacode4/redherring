@@ -44,7 +44,7 @@ _FOLLOW = re.compile(
     r"stock-exchange|regulation-46|reg-46|governance|ipo|monitoring"
 )
 _SKIP = re.compile(
-    r"(?i)\.(?:jpg|jpeg|png|gif|svg|zip|xlsx?|docx?|mp3|mp4|css|js)(?:\?|$)|mailto:|tel:|javascript:"
+    r"(?i)\.(?:jpg|jpeg|png|gif|svg|zip|xlsx?|docx?|pptx?|mp3|mp4|m4a|wav|ogg|webm|css|js)(?:\?|$)|mailto:|tel:|javascript:"
 )
 _HREF = re.compile(r"""<a\b[^>]*?href\s*=\s*["']([^"'#]+)["'][^>]*>(.*?)</a>""", re.I | re.S)
 _TAGS = re.compile(r"<[^>]+>")
@@ -123,6 +123,12 @@ _NOT_TRANSCRIPT = re.compile(
     r"(?i)audio|invite|invitation|intimation[ _-]for|outcome|schedule|recording|forum|"
     r"conference|group|meet|annou?ncement|investor[ _-]?day"
 )
+
+
+def quarter_label(text: str) -> str | None:
+    """'Q2FY27' from a link text or file name ("Earningscall_Q2FY27.pdf", "Q2 FY 2027")."""
+    m = _QUARTER.search(text)
+    return f"Q{m[1]}FY{m[2]}" if m else None
 
 
 def classify(text: str) -> DocType | None:
@@ -243,7 +249,8 @@ def website_documents(
             "documents." + re.sub(r"[^a-z0-9]+", "-", domain.lower()) + ".json",
             _crawl,
             url=f"https://{domain}/",
-            max_age=dt.timedelta(days=1),
+            max_age=dt.timedelta(days=7),
+            live_first=False,  # a recent crawl in the snapshot is good enough
         )
     except SourceUnavailable as e:
         return [], [f"Company website {domain} unreachable ({e})."]
