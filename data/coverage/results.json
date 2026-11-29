@@ -404,5 +404,136 @@
       "prospectus: Low"
     ],
     "total_s": 129.8
+  },
+  "IREDA": {
+    "symbol": "IREDA",
+    "errors": [],
+    "timings": {
+      "find_company": 7.7,
+      "scan_prospectus": 24.2,
+      "check_promises": 1692.8,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 40.9,
+      "report_card": 41.1
+    },
+    "company": "Indian Renewable Energy Development Agency Limited",
+    "documents": {
+      "company website: quarterly_results": 46,
+      "company website: deviation_statement": 2,
+      "company website: investor_presentation": 5
+    },
+    "website": "www.ireda.in",
+    "prospectus": "Indian Renewable Energy Development Agency Limited - Prospectus",
+    "flags": [
+      "high: Promoter stake falls sharply through the IPO",
+      "high: Contingent liabilities / litigation large relative to net worth"
+    ],
+    "checks_skipped": [
+      "profit_without_cash",
+      "debt_vs_proceeds",
+      "concentration",
+      "rpt_vs_revenue"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: High"
+    ],
+    "total_s": 1878.7
+  },
+  "WAAREEENER": {
+    "symbol": "WAAREEENER",
+    "errors": [],
+    "timings": {
+      "find_company": 7.7,
+      "scan_prospectus": 19.7,
+      "check_promises": 0.1,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.1,
+      "report_card": 0.5
+    },
+    "company": "Waaree Energies Limited",
+    "documents": {},
+    "website": "www.waaree.com",
+    "prospectus": "Waaree Energies Limited-Prospectus",
+    "flags": [
+      "high: Contingent liabilities / litigation large relative to net worth",
+      "medium: Sharp improvement in the last year before the IPO"
+    ],
+    "checks_skipped": [
+      "promoter_drop",
+      "rpt_vs_revenue"
+    ],
+    "promises": {},
+    "tone_quarters": 0,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "partial",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not enough data",
+      "insiders: Not enough data",
+      "prospectus: Moderate"
+    ],
+    "total_s": 89.2
+  },
+  "BHARTIHEXA": {
+    "symbol": "BHARTIHEXA",
+    "errors": [],
+    "timings": {
+      "find_company": 7.7,
+      "scan_prospectus": 20.9,
+      "check_promises": 39.0,
+      "tone_drift": 0.1,
+      "say_vs_do": 0.1,
+      "trace_ipo_money": 0.0,
+      "report_card": 0.5
+    },
+    "company": "Bharti Hexacom Limited",
+    "documents": {
+      "company website: quarterly_results": 2,
+      "company website: concall_transcript": 2,
+      "company website: shareholding_pattern": 7
+    },
+    "website": "www.bhartihexacom.in",
+    "prospectus": "Bharti Hexacom Limited",
+    "flags": [
+      "high: Most of the issue is existing shareholders selling",
+      "high: Dependence on a few suppliers",
+      "high: Contingent liabilities / litigation large relative to net worth"
+    ],
+    "checks_skipped": [
+      "profit_without_cash",
+      "pre_ipo_jump",
+      "promoter_drop",
+      "debt_vs_proceeds",
+      "rpt_vs_revenue"
+    ],
+    "promises": {},
+    "tone_quarters": 2,
+    "say_vs_do": [],
+    "no_promoter": false,
+    "money_as_of": null,
+    "money_status": "ok",
+    "card_status": "partial",
+    "verdicts": [
+      "guidance: Not enough history",
+      "money: Not applicable",
+      "insiders: Not enough data",
+      "prospectus: High"
+    ],
+    "total_s": 91.1
   }
 }

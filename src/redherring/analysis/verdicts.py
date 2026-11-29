@@ -57,10 +57,11 @@ ADVICE_WORDS = re.compile(
 
 _SHORT = [
     (r"(?i)\bcell\b|gigafactory|battery", "Battery cell plant"),
+    (r"(?i)lease|licen[cs]e payment", "Lease payments"),
     (r"(?i)dark store", "Dark stores"),
     (r"(?i)research|r\s*&\s*d|product development", "R&D"),
-    (r"(?i)organic growth", "Organic growth"),
     (r"(?i)inorganic|acquisition", "Acquisitions"),
+    (r"(?i)\borganic growth", "Organic growth"),
     (r"(?i)repay|pre-?payment|indebtedness|borrowings", "Debt repayment"),
     (r"(?i)general corporate", "General corporate purposes"),
     (r"(?i)brand|marketing|promotion", "Marketing"),
@@ -79,6 +80,8 @@ def short_object_name(name: str, description: str | None = None) -> str:
     body = name.removeprefix("Added after the IPO:").strip()
     text = f"{body} {description or ''}"
     label = next((lab for rx, lab in _SHORT if re.search(rx, text)), None)
+    if body.lower().startswith("unnamed in source"):
+        label = "Unnamed in the report"
     if label is None:
         words = re.findall(r"[A-Za-z&]+", body)[:4]
         label = " ".join(words).capitalize() if words else "Other"

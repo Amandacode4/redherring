@@ -16,9 +16,11 @@ later said on calls. Deliberately narrow and strict:
 from __future__ import annotations
 
 import datetime as dt
+import gc
 import re
 from pathlib import Path
 
+import pymupdf
 from pydantic import BaseModel
 
 from redherring.parsing.pdf import extract_pages, tessdata_dir
@@ -153,9 +155,28 @@ def parse_results(
     """Consolidated revenue points from one results filing. If nothing is found and OCR is
     available, the filing is re-read with OCR (some embed an unreadable text layer)."""
     out = _parse(path, url, filed, force_ocr)
-    if not out and not force_ocr and tessdata_dir():
+    if not out and not force_ocr and tessdata_dir() and text_layer_unreadable(path):
         out = _parse(path, url, filed, True)
+    pymupdf.TOOLS.store_shrink(100)  # free MuPDF's page cache between filings
+    gc.collect()
     return out
+
+
+_COMMON = re.compile(r"(?i)\b(the|and|of|to|for|in|on|is|with|by|as|at|from|limited|company)\b")
+
+
+def text_layer_unreadable(path: str | Path, pages: int = 12) -> bool:
+    """Does any page carry a garbled text layer (worth re-reading with OCR)? Pages with no
+    text at all are already OCR'd on the first pass; a clean letter that simply has no
+    results table is not retried (re-OCRing 18 such Swiggy filings cost minutes and
+    hundreds of MB)."""
+    with pymupdf.open(path) as doc:
+        for i in range(min(pages, doc.page_count)):
+            text = doc[i].get_text()
+            words = re.findall(r"[A-Za-z]{2,}", text)
+            if len(words) >= 60 and len(_COMMON.findall(text)) / len(words) < 0.15:
+                return True
+    return False
 
 
 def _parse(path, url, filed, force_ocr: bool) -> list[ResultPoint]:  # noqa: ANN001

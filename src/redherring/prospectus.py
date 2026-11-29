@@ -24,7 +24,7 @@ from redherring.sources.cache import Cache, user_file
 from redherring.sources.http import SourceUnavailable
 from redherring.sources.website import website_from_text
 
-PARSER_VERSION = "12"  # bump to invalidate cached parses after parser changes
+PARSER_VERSION = "13"  # bump to invalidate cached parses after parser changes
 
 # The final prospectus has prices and amounts filled in; the RHP leaves them as [●].
 _PREFERENCE = [DocType.PROSPECTUS, DocType.RHP, DocType.DRHP]

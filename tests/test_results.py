@@ -114,3 +114,22 @@ def test_full_year_target_not_settled_mid_year():
     [p] = P.extract_promises("Acme", [said])
     r = P.check_promise(p, "Acme", [said, q1], dt.date(2026, 11, 29))
     assert r.status == PromiseStatus.PENDING and "on track" in r.evidence
+
+
+def test_ocr_retry_only_for_garbled_text(tmp_path):
+    import pymupdf
+
+    from redherring.parsing.results import text_layer_unreadable
+
+    def pdf(text):
+        p = tmp_path / f"{abs(hash(text))}.pdf"
+        d = pymupdf.open()
+        page = d.new_page()
+        page.insert_textbox(pymupdf.Rect(40, 40, 560, 800), text, fontsize=9)
+        d.save(p)
+        return p
+
+    clean = "The Board of Directors of the Company approved the results for the quarter. " * 8
+    garbled = "td.rfor8.t.ci.coE Tct photrG Unruditcd Sbndrlonc Flpos.s Strtem rr0t Td.pLon " * 8
+    assert not text_layer_unreadable(pdf(clean))
+    assert text_layer_unreadable(pdf(garbled))

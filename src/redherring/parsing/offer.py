@@ -305,8 +305,34 @@ def objects_of_issue(pdf: ParsedPdf, sections: dict[str, Section]) -> ObjectsOfI
             items.append(ObjectItem(name=name, amount_cr=round(amt, 4)))
     if not items:
         return None
+    items = drop_split_parents(items)
     p = blk.start_page
     return ObjectsOfIssue(page=p, page_label=pdf.page(p).label, items=items, net_proceeds_cr=net)
+
+
+_SUB_ITEM = re.compile(r"^\s*\(?[a-h]\)\s")
+
+
+def drop_split_parents(items: list[ObjectItem]) -> list[ObjectItem]:
+    """An object followed by sub-items "(a) …", "(b) …" whose amounts add up to it is listed
+    twice (Swiggy: "2. Investment in Scootsy for (a) dark stores; (b) lease payments" then
+    (a) and (b)). Monitoring reports list the sub-items, so keep those and drop the parent;
+    otherwise every later object is matched to the wrong row."""
+    out: list[ObjectItem] = []
+    i = 0
+    while i < len(items):
+        j = i + 1
+        while j < len(items) and _SUB_ITEM.match(items[j].name):
+            j += 1
+        subs = items[i + 1 : j]
+        if subs and abs(sum(x.amount_cr for x in subs) - items[i].amount_cr) <= max(
+            0.5, 0.005 * items[i].amount_cr
+        ):
+            out.extend(subs)
+        else:
+            out.extend(items[i:j])
+        i = j
+    return out
 
 
 # --- contingent liabilities -----------------------------------------------------------

@@ -243,3 +243,14 @@ def test_profit_without_cash_skipped_for_lenders():
     d.is_lender = True
     r = rf.profit_without_cash(d)
     assert r.flag is None and "lender" in r.skipped
+
+
+def test_split_object_parent_is_dropped():
+    from redherring.parsing.offer import ObjectItem, drop_split_parents
+
+    items = [ObjectItem(name="1. Debt", amount_cr=164.8),
+             ObjectItem(name="2. Investment in Scootsy for (a) and (b)", amount_cr=1178.7),
+             ObjectItem(name="(a) expansion of dark stores", amount_cr=755.4),
+             ObjectItem(name="(b) lease payments for dark stores", amount_cr=423.3),
+             ObjectItem(name="3. Technology", amount_cr=703.4)]  # fmt: skip
+    assert [i.amount_cr for i in drop_split_parents(items)] == [164.8, 755.4, 423.3, 703.4]

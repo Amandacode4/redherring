@@ -25,7 +25,7 @@ T = TypeVar("T", bound=ToolResponse)
 
 SYNC_BUDGET_S = float(os.environ.get("REDHERRING_SYNC_BUDGET_S", "40"))
 _POOL = ThreadPoolExecutor(
-    max_workers=int(os.environ.get("REDHERRING_JOB_WORKERS", "2")), thread_name_prefix="rh-job"
+    max_workers=int(os.environ.get("REDHERRING_JOB_WORKERS", "1")), thread_name_prefix="rh-job"
 )
 _local = threading.local()
 _lock = threading.Lock()
