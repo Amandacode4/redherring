@@ -239,7 +239,7 @@ def website_documents(
         hit = cache.fetch(
             company.name,
             "website",
-            "documents.json",
+            "documents." + re.sub(r"[^a-z0-9]+", "-", domain.lower()) + ".json",
             _crawl,
             url=f"https://{domain}/",
             max_age=dt.timedelta(days=1),
