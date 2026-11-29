@@ -120,7 +120,8 @@ def website_from_text(text: str, company_name: str) -> str | None:
 
 
 _NOT_TRANSCRIPT = re.compile(
-    r"(?i)audio|invite|invitation|intimation[ _-]for|outcome|schedule|recording"
+    r"(?i)audio|invite|invitation|intimation[ _-]for|outcome|schedule|recording|forum|"
+    r"conference|group|meet|annou?ncement|investor[ _-]?day"
 )
 
 

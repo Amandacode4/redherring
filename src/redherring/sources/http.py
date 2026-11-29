@@ -96,4 +96,8 @@ def request(client: httpx.Client, method: str, url: str, **kwargs) -> httpx.Resp
     err = SourceUnavailable(f"{url} failed after {RETRIES + 1} attempts: {last_err}")
     # trip only when the host itself is unreachable, not when one endpoint returns 5xx
     # unreachable host (after retries): trip at once; one endpoint's 5xx: don't trip
-    raise _trip(url, err, now=True) if isinstance(last_err, httpx.TransportError) else err
+    if isinstance(last_err, httpx.ConnectError):
+        raise _trip(url, err, now=True)  # can't reach the host at all
+    if isinstance(last_err, httpx.TimeoutException):
+        raise _trip(url, err)  # one slow page counts as one strike, not a dead host
+    raise err

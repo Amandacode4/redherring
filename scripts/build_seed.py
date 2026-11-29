@@ -64,7 +64,7 @@ def main() -> None:
         ):
             if not f.name.endswith(".meta.json"):
                 total += _copy(f, SEED_DIR)
-    total += _copy(CACHE_DIR / "_nse" / "master" / "EQUITY_L.csv", SEED_DIR)
+    total += _copy(CACHE_DIR / slugify("_nse") / "master" / "EQUITY_L.csv", SEED_DIR)
     print(f"seed written to {SEED_DIR} ({total / 1e6:.1f} MB)")
 
 
