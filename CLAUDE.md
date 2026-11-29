@@ -120,7 +120,8 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - NSE quote / PIT / pledge APIs and the BSE API: blocked or empty for scripts; not used
 - Some companies (e.g. Hyundai) file only a cover letter for transcripts; the PDF is on their website
 - NSE `corporates-financial-results` API returns only ~3 old quarters; results PDFs from announcements are used instead (some are scans with no text)
-- Docker/container runtime not installed on Aman's Mac (Nov 28); the image is untested, but its steps were verified on Python 3.12
+- Docker: Colima + docker CLI installed (Nov 29). `colima start` then `docker build -t redherring:local .`; image built and tested end to end
+- OCR: Tesseract (`/opt/homebrew/share/tessdata`) is used for pages with no text layer, and `parse_results` retries with forced OCR when a filing's embedded text is garbled. Set `REDHERRING_OCR=0` to disable
 
 ## Working with Aman
 Aman is a 2nd-year IIT Delhi student interested in AI/ML and finance. He makes the product decisions. Explain non-obvious choices briefly, ask before big architectural changes, and follow PLAN.md for what to build next.

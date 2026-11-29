@@ -77,7 +77,7 @@ To run the HTTP server yourself:
 ```bash
 uv run redherring --transport http --host 0.0.0.0 --port 8000   # serves /mcp and /health
 ```
-The `Dockerfile` follows the same steps as a local install (Python 3.12, `uv sync --frozen`), and those were tested on Python 3.12. The image itself hasn't been built here because no container runtime was available.
+The `Dockerfile` (Python 3.12, uv, Tesseract for scanned filings) was built and tested locally with Colima: the container passes `/health`, lists the 8 tools over streamable HTTP, and ran `find_company` + `scan_prospectus` for DOMS from an empty cache (live SEBI/NSE fetches) with the same result as a local run.
 
 ## How it works
 
@@ -125,7 +125,7 @@ Spearman rank correlation between risk score and excess return: **ρ = −0.17**
 - **Data freshness.** Filings are cached (announcements and shareholding for a day, offer documents permanently). Utilisation is only as recent as the latest monitoring agency report or Reg 32 statement, which are filed about 45 days after each quarter, and every money-trail answer shows its "as of" date.
 - **Tone is keyword-based.** The cautious-language index weights explicit hedges ("difficult to predict", "visibility is limited", "subject to") over problem words, and ignores problems described as resolved ("challenges are now behind us"). It can still misread context, so read the example sentences before drawing conclusions.
 - **Promise deadlines are sometimes inferred.** When management gives no time frame, RedHerring assumes about four quarters and marks the promise `deadline_inferred`. Promise extraction is pattern-based: it catches quantified guidance and misses vague promises.
-- **Kept/missed: official numbers for revenue only.** Company-level revenue and revenue-growth promises are settled against official consolidated results (growth computed in code; each figure cross-checked across filings; scanned or garbled filings skipped). Other promises (margins, capacity, volumes) use numbers management stated on later calls, matched by kind, scope, period and size. When nothing comparable exists the promise stays `unverified`, which is why Ola still has many. Full-year targets aren't settled until the year is over.
+- **Kept/missed: official numbers for revenue only.** Company-level revenue and revenue-growth promises are settled against official consolidated results (growth computed in code; each figure cross-checked across filings). Scanned filings are read with OCR (Tesseract) when installed; a page OCR can't read (e.g. ideaForge's rotated consolidated statements) is skipped, never guessed. Other promises (margins, capacity, volumes) use numbers management stated on later calls, matched by kind, scope, period and size. When nothing comparable exists the promise stays `unverified`, which is why Ola still has many. Full-year targets aren't settled until the year is over.
 - **A promoter stake fall can be dilution, not selling.** say_vs_do says so whenever a share allotment happened in the same quarter. A pledge is borrowing against shares, not a sale, and the filing's stated purpose is quoted.
 - **Parsing is heuristic.** Offer documents follow SEBI's ICDR layout, but tables vary. When a value can't be read reliably, the check is skipped with a reason, never guessed. Regression tests pin values hand-checked on the demo filings.
 - **Related-party size is an upper bound**: it sums every row of the summary table, including period-end balances.

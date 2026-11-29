@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from redherring.parsing.pdf import extract_pages
+from redherring.parsing.pdf import extract_pages, tessdata_dir
 from redherring.parsing.tables import page_lines
 
 _MONTHS = {
@@ -45,7 +45,8 @@ _MONTHS = {
     )
 }
 _MON3 = {k[:3]: v for k, v in _MONTHS.items()}
-_REV = re.compile(r"(?i)^(?:[ivx]+\.?\s*)?revenue from operations\b")
+# Label may carry a roman numeral or OCR debris ("I.", "|,") before it.
+_REV = re.compile(r"(?i)^[\W\divxl]{0,6}\s*revenue from operations\b")
 _NUM = re.compile(r"^\(?-?\d[\d,]*(?:\.\d+)?\)?$")
 
 
@@ -109,7 +110,15 @@ def _column_dates(header_lines, xs: list[float], max_dist: float = 40.0):  # noq
                 if 1 <= int(m[2]) <= 12:
                     full.append((w.xc, _last_day(int(m[3]), int(m[2]))))
                 continue
-            if m := re.search(r"(?<!\d)(20[1-4]\d)(?!\d)", t):
+            if m := re.fullmatch(r"(\d{1,2})[-\s]([A-Za-z]{3})[a-z]*[-\s,]+(\d{2}|\d{4})", t):
+                mo = _MON3.get(m[2].lower())
+                if mo:
+                    y = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+                    full.append((w.xc, _last_day(y, mo)))
+                continue
+            # A year must be the token itself ("2026", "30,2026", "2026)"), not part of a
+            # code like the CIN "L74999KA2017PLC099619" in the letterhead.
+            if m := re.fullmatch(r"(?:\d{1,2}[,.]?)?(20[1-4]\d)[,.)\]|]*", t):
                 years.append((w.xc, int(m[1])))
             mo = _MON3.get(re.sub(r"[^a-z]", "", t.lower())[:3])
             if mo and re.fullmatch(r"[A-Za-z]{3,9}[.,]?", t):
@@ -139,21 +148,44 @@ def _value(tok: str) -> float | None:
 
 
 def parse_results(
-    path: str | Path, url: str | None = None, filed: dt.date | None = None
+    path: str | Path, url: str | None = None, filed: dt.date | None = None, force_ocr: bool = False
 ) -> list[ResultPoint]:
-    pdf = extract_pages(path)
+    """Consolidated revenue points from one results filing. If nothing is found and OCR is
+    available, the filing is re-read with OCR (some embed an unreadable text layer)."""
+    out = _parse(path, url, filed, force_ocr)
+    if not out and not force_ocr and tessdata_dir():
+        out = _parse(path, url, filed, True)
+    return out
+
+
+def _parse(path, url, filed, force_ocr: bool) -> list[ResultPoint]:  # noqa: ANN001
+    pdf = extract_pages(path, force_ocr=force_ocr)
     out: list[ResultPoint] = []
     for page in pdf.pages:
         head = " ".join(page.lines[:20]).lower()
         if "consolidated" not in head or "standalone" in head:
             continue
-        lines = page_lines(path, page.page)
+        lines = page_lines(path, page.page, force_ocr=force_ocr)
         idx = next((i for i, ln in enumerate(lines) if _REV.search(ln.text)), None)
         if idx is None:
             continue
         row = lines[idx]
         label_end = max(w.x1 for w in row.words if re.search(r"(?i)operations", w.text))
         toks = [w for w in row.words if w.x0 > label_end]
+        hdr_idx = idx
+        if not toks:
+            # Heading with sub-rows ("(a) Revenue", "(b) Other operating revenue"): use the
+            # "Total revenue from operations" line beneath it.
+            total_rx = re.compile(r"(?i)total\s+revenue\s+from\s+operations")
+            below = range(idx + 1, min(idx + 8, len(lines)))
+            tot = next((j for j in below if total_rx.search(lines[j].text)), None)  # fmt: skip
+            if tot is None:
+                continue
+            row = lines[tot]
+            label_end = max(
+                w.x1 for w in row.words if re.search(r"(?i)operations|\(a\+b\)", w.text)
+            )
+            toks = [w for w in row.words if w.x0 > label_end]
         texts = [w.text.strip().rstrip("*#^") for w in toks]
         # In an all-integer table (e.g. Rs crore, no decimals), "2.253" is an OCR'd 2,253.
         if (
@@ -168,8 +200,8 @@ def parse_results(
         mags = sorted(abs(v) for v in vals if v)
         if mags and len(mags) > 1 and mags[0] < 0.01 * mags[len(mags) // 2]:
             continue  # one value is orders of magnitude off: an OCR slip, not data
-        header = " ".join(ln.text for ln in lines[max(0, idx - 14) : idx])
-        dates = _column_dates(lines[max(0, idx - 14) : idx], [w.xc for w in toks])
+        header = " ".join(ln.text for ln in lines[max(0, hdr_idx - 14) : hdr_idx])
+        dates = _column_dates(lines[max(0, hdr_idx - 14) : hdr_idx], [w.xc for w in toks])
         if dates is None:
             dates = [d for _, d in _dates_in(header)]
         if len(dates) != len(vals) or any(d is None for d in dates):

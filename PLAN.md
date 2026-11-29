@@ -66,12 +66,12 @@ An independent review of `company_report_card("Ola Electric")` found the problem
 - [x] **Fix 4, tone counted confident lines as hedges.** Weighted cautious-language index (strong hedges vs problem words; resolution phrases cancel; modals need a business subject); renamed and reworded.
 - [x] **Fix 5, fact-check.** `docs/fact-check.md`: 23 claims sourced with page numbers. Fixed the Hyundai litigation case count (9 → 1,199), the DOMS promoter total (→ 100.00 → 74.96), stale Ola money and hedging figures, and the pledge wording (now quotes the filing's stated purpose).
 - [x] **Fix 6, remaining items.** Docker not available on this machine (image steps verified on Python 3.12 instead); `docs/testing-in-claude.md` written; README covers local and remote connection.
-- [x] **Nov 29, no-input follow-ups:** CI on GitHub Actions (badge), repo description/topics, official consolidated revenue from results filings settles revenue promises.
+- [x] **Nov 29, no-input follow-ups:** CI on GitHub Actions (badge), repo description/topics, official consolidated revenue from results filings settles revenue promises, OCR for scanned filings (Ola Q2 FY27, Hyundai now read), Docker image built and tested end to end with Colima.
 - [x] **Fix 7, docs.** README leads with the accountability pitch and "Known limitations"; demo script uses verified numbers.
 
 ## After the hackathon
 Roadmap, in order:
-1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue (cross-checked across filings; Ola Q1 FY26/Q1 FY27 and DOMS growth targets now settle on official numbers). Next: EBITDA/PAT/gross margin from the same tables, and OCR for fully scanned filings (Ola Nov 2026, Hyundai, ideaForge).
+1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue (cross-checked across filings; Ola Q1 FY26/Q1 FY27 and DOMS growth targets now settle on official numbers). OCR added for scanned filings. Next: EBITDA/PAT/gross margin from the same tables, and rotated-page OCR (ideaForge's consolidated statements).
 2. **Company-website transcripts**: per-company fetchers for filers that post only cover letters on NSE (Hyundai).
 3. **Watchlist mode**: re-check on each new filing and alert when the money trail changes, a pledge appears or credibility drops (paid tier).
 4. **Hosted deployment hardening**: OAuth, rate limits, persistent cache (object storage), a privacy policy and a security review → submit to the Claude Connectors Directory.

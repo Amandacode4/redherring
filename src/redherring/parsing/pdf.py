@@ -8,7 +8,10 @@ should show both.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+from functools import lru_cache
 from pathlib import Path
 
 import pymupdf
@@ -39,6 +42,7 @@ class ParsedPdf(BaseModel):
     empty_pages: list[int] = Field(
         default_factory=list, description="Pages with no extractable text (likely scanned)"
     )
+    ocr_pages: list[int] = Field(default_factory=list, description="Pages read by OCR")
 
     @property
     def page_count(self) -> int:
@@ -75,21 +79,60 @@ def _detect_label(page: pymupdf.Page, lines: list[str]) -> str | None:
     return None
 
 
-def extract_pages(path: str | Path) -> ParsedPdf:
-    """Extract text from every page of a PDF, preserving the page map."""
+_TESSDATA_DIRS = [
+    os.environ.get("TESSDATA_PREFIX", ""),
+    "/opt/homebrew/share/tessdata",
+    "/usr/local/share/tessdata",
+    "/usr/share/tesseract-ocr/5/tessdata",
+    "/usr/share/tesseract-ocr/4.00/tessdata",
+    "/usr/share/tessdata",
+]
+
+
+@lru_cache(maxsize=1)
+def tessdata_dir() -> str | None:
+    """Where Tesseract's language data lives, or None if OCR isn't available.
+
+    Set REDHERRING_OCR=0 to turn OCR off."""
+    if os.environ.get("REDHERRING_OCR", "1") == "0" or not shutil.which("tesseract"):
+        return None
+    return next((d for d in _TESSDATA_DIRS if d and Path(d, "eng.traineddata").exists()), None)
+
+
+def ocr_textpage(page: pymupdf.Page):  # noqa: ANN201 - pymupdf.TextPage
+    """OCR a scanned page (no text layer). Returns None when OCR isn't available."""
+    tess = tessdata_dir()
+    if not tess:
+        return None
+    try:
+        return page.get_textpage_ocr(language="eng", dpi=300, full=True, tessdata=tess)
+    except Exception:  # noqa: BLE001 - a failed OCR just leaves the page empty
+        return None
+
+
+def extract_pages(path: str | Path, force_ocr: bool = False) -> ParsedPdf:
+    """Extract text from every page of a PDF, preserving the page map.
+
+    Pages with no text layer (scans) are OCR'd when Tesseract is installed; they're
+    listed in `ocr_pages` so callers can treat their numbers with extra care.
+    `force_ocr` ignores an existing text layer (some filers embed a garbled one)."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"PDF not found: {path}")
     pages: list[PageText] = []
     empty: list[int] = []
+    ocr: list[int] = []
     with pymupdf.open(path) as doc:
         for i, page in enumerate(doc, start=1):
-            text = _ZERO_WIDTH.sub("", page.get_text("text", sort=True))
+            text = "" if force_ocr else _ZERO_WIDTH.sub("", page.get_text("text", sort=True))
+            if len(text.strip()) < _MIN_TEXT_CHARS and (tp := ocr_textpage(page)) is not None:
+                text = _ZERO_WIDTH.sub("", page.get_text("text", textpage=tp, sort=True))
+                ocr.append(i)
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
             if len(text.strip()) < _MIN_TEXT_CHARS:
                 empty.append(i)
             pages.append(PageText(page=i, label=_detect_label(page, lines), text=text))
-    return ParsedPdf(path=str(path), pages=pages, empty_pages=empty)
+    return ParsedPdf(path=str(path), pages=pages, empty_pages=empty, ocr_pages=ocr)
 
 
 def _norm(s: str) -> str:

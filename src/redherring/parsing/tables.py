@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pymupdf
 
+from redherring.parsing.pdf import ocr_textpage
+
 _NUM = re.compile(r"^\(?-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?\)?[*#^]*$")
 _DASH = {"-", "–", "—", "nil", "Nil", "NIL"}
 _YEAR = re.compile(r"(?<!\d)(20\d{2}|19\d{2})(?!\d)")
@@ -125,10 +127,16 @@ def _open(path: str) -> pymupdf.Document:
 
 
 @lru_cache(maxsize=2048)
-def page_lines(path: str | Path, page: int, y_tol: float = 3.0) -> list[Line]:
+def page_lines(
+    path: str | Path, page: int, y_tol: float = 3.0, force_ocr: bool = False
+) -> list[Line]:
     """Visual lines on a 1-based page, words grouped by vertical position."""
     doc = _open(str(path))
-    words = [Word(w[0], w[1], w[2], w[3], w[4]) for w in doc[page - 1].get_text("words")]
+    pg = doc[page - 1]
+    raw = [] if force_ocr else pg.get_text("words")
+    if not raw and (tp := ocr_textpage(pg)) is not None:  # scanned page, or forced
+        raw = pg.get_text("words", textpage=tp)
+    words = [Word(w[0], w[1], w[2], w[3], w[4]) for w in raw]
     words.sort(key=lambda w: ((w.y0 + w.y1) / 2, w.x0))
     lines: list[Line] = []
     for w in words:

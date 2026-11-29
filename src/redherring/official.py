@@ -15,7 +15,7 @@ from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
 
-PARSER_VERSION = "1"
+PARSER_VERSION = "5"
 
 
 class OfficialRevenue(BaseModel):
