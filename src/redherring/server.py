@@ -14,7 +14,7 @@ from mcp.server.apps import Apps
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from redherring import concalls, ipo_money, lookup, prospectus, report_card
+from redherring import concalls, ipo_money, jobs, lookup, prospectus, report_card
 from redherring.models import (
     FindCompanyResult,
     IpoMoneyTrail,
@@ -64,7 +64,8 @@ def find_company(query: str) -> FindCompanyResult:
     (prospectus, concall transcripts, shareholding, pledge and utilisation filings).
     `notes` explains any source that was unavailable and what was used instead.
     """
-    return lookup.find_company(query)
+    return jobs.run_or_defer(("find", query.lower()), lambda: lookup.find_company(query),
+                             FindCompanyResult, query, eta_s=30)  # fmt: skip
 
 
 def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan:
@@ -79,7 +80,11 @@ def scan_prospectus(company: str, pdf_path: str | None = None) -> ProspectusScan
     code from the document) and page citations (PDF page + printed page number).
     `checks_skipped` lists checks that could not run and why.
     """
-    return prospectus.scan_prospectus(company, pdf_path)
+    return jobs.run_or_defer(
+        ("scan", company.lower(), pdf_path),
+        lambda: prospectus.scan_prospectus(company, pdf_path),
+        ProspectusScan, company, eta_s=150,
+    )  # fmt: skip
 
 
 def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
@@ -92,7 +97,9 @@ def extract_promises(company: str, quarters: int = 8) -> PromiseLedger:
     Each promise is a management quote with metric, target and deadline pulled out by
     pattern, cited to the quarter's transcript.
     """
-    return concalls.extract_promises(company, quarters)
+    return jobs.run_or_defer(("promises", company.lower(), quarters),
+                             lambda: concalls.extract_promises(company, quarters),
+                             PromiseLedger, company)  # fmt: skip
 
 
 def check_promises(company: str) -> PromiseScorecard:
@@ -101,12 +108,14 @@ def check_promises(company: str) -> PromiseScorecard:
     Kept/missed compare the target with numbers management later reported on calls,
     computed in code, with both quotes cited.
     """
-    return concalls.check_promises(company)
+    return jobs.run_or_defer(("check", company.lower()), lambda: concalls.check_promises(company),
+                             PromiseScorecard, company)  # fmt: skip
 
 
 def tone_drift(company: str) -> ToneDrift:
     """Score hedging language per quarter in concalls and show phrases illustrating the shift."""
-    return concalls.tone_drift(company)
+    return jobs.run_or_defer(("tone", company.lower()), lambda: concalls.tone_drift(company),
+                             ToneDrift, company)  # fmt: skip
 
 
 def say_vs_do(company: str) -> SayVsDo:
@@ -115,7 +124,8 @@ def say_vs_do(company: str) -> SayVsDo:
     Uses quarterly shareholding filings and exchange disclosures. A stake fall may be
     dilution rather than selling; each finding says so where relevant.
     """
-    return concalls.say_vs_do(company)
+    return jobs.run_or_defer(("svd", company.lower()), lambda: concalls.say_vs_do(company),
+                             SayVsDo, company)  # fmt: skip
 
 
 def trace_ipo_money(company: str) -> IpoMoneyTrail:
@@ -124,7 +134,8 @@ def trace_ipo_money(company: str) -> IpoMoneyTrail:
     Uses the Regulation 32 statements of deviation filed each quarter. Notes say when
     the issue was entirely an offer for sale (nothing to trace) or a table was unreadable.
     """
-    return ipo_money.trace_ipo_money(company)
+    return jobs.run_or_defer(("money", company.lower()), lambda: ipo_money.trace_ipo_money(company),
+                             IpoMoneyTrail, company)  # fmt: skip
 
 
 @apps.tool(resource_uri=REPORT_CARD_URI, annotations=READ_ONLY)
@@ -133,7 +144,11 @@ def company_report_card(company: str) -> ReportCard:
 
     Runs every other tool. Scores use simple published formulas (see `notes`).
     """
-    return report_card.company_report_card(company)
+    return jobs.run_or_defer(
+        ("card", company.lower()),
+        lambda: report_card.company_report_card(company),
+        ReportCard, company, eta_s=180,
+    )  # fmt: skip
 
 
 mcp = MCPServer(name="redherring", instructions=INSTRUCTIONS, version="0.1.0", extensions=[apps])

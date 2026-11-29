@@ -36,6 +36,7 @@ class ResponseStatus(StrEnum):
     PARTIAL = "partial"  # some sources failed; see `notes`
     NOT_IMPLEMENTED = "not_implemented"  # stub, real logic not built yet
     NOT_FOUND = "not_found"
+    PROCESSING = "processing"  # first-time analysis still running; ask again (see `job`)
 
 
 class Severity(StrEnum):
@@ -72,6 +73,15 @@ class Company(BaseModel):
     listing_date: dt.date | None = None
 
 
+class JobInfo(BaseModel):
+    """A first-time analysis still running in the background."""
+
+    job_id: str
+    eta_seconds: int = Field(description="Rough time left")
+    elapsed_seconds: int = 0
+    done: list[str] = Field(default_factory=list, description="Steps finished so far")
+
+
 class ToolResponse(BaseModel):
     """Fields shared by every tool response."""
 
@@ -83,6 +93,9 @@ class ToolResponse(BaseModel):
         description="Degradation notices, e.g. 'BSE fetch failed; used cached copy'",
     )
     disclaimer: str = DISCLAIMER
+    job: JobInfo | None = Field(
+        default=None, description="Set when status is 'processing': ask again for the result"
+    )
 
     @field_validator("notes")
     @classmethod

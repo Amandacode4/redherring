@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from redherring import concalls, ipo_money, prospectus
+from redherring import concalls, ipo_money, jobs, prospectus
 from redherring.analysis.scoring import (
     CREDIBILITY_FORMULA,
     RISK_FORMULA,
@@ -40,6 +40,7 @@ def _clip(text: str, n: int) -> str:
 def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
     cache = cache or Cache()
     scan = prospectus.scan_prospectus(query, cache=cache)
+    jobs.progress("prospectus scanned")
     if scan.company is None:
         return ReportCard(status=ResponseStatus.NOT_FOUND, notes=scan.notes)
     notes: list[str] = []
@@ -59,6 +60,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         notes.append(f"Prospectus checks skipped: {', '.join(scan.checks_skipped)}.")
 
     card = concalls.check_promises(query, cache=cache)
+    jobs.progress("earnings-call promises checked")
     cred = credibility_score(card.counts)
     for c in card.checks:
         if c.status in (PromiseStatus.MISSED, PromiseStatus.DROPPED):
@@ -84,6 +86,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         notes.append(f"Credibility score based on {resolved} promises with a known outcome.")
 
     tone = concalls.tone_drift(query, cache=cache)
+    jobs.progress("tone of calls scored")
     if tone.trend and " rose " in tone.trend:
         findings.append(
             Finding(
@@ -95,6 +98,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         )
 
     svd = concalls.say_vs_do(query, cache=cache)
+    jobs.progress("insider actions checked")
     for c in svd.contradictions:
         findings.append(
             Finding(
@@ -106,6 +110,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         )
 
     money = ipo_money.trace_ipo_money(query, cache=cache)
+    jobs.progress("IPO money traced")
     for d in money.deviations_reported:
         findings.append(Finding(source_tool="trace_ipo_money", severity=Severity.HIGH, summary=d))
     from redherring.ipo_money import big_cut
