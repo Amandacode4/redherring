@@ -199,6 +199,7 @@ def test_seed_snapshot_used_when_source_blocked(tmp_path, monkeypatch):
     assert live.origin == Origin.NETWORK  # a reachable source wins over the snapshot
 
 
+@pytest.mark.mock_http
 def test_blocked_host_fails_fast_after_first_refusal(monkeypatch):
     import httpx
 

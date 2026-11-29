@@ -42,3 +42,11 @@ def mini_drhp(tmp_path: Path) -> Path:
         "OUTSTANDING LITIGATION AND MATERIAL DEVELOPMENTS\nThere are 12 pending cases.\n6",
     ]
     return make_pdf(tmp_path / "mini_drhp.pdf", pages)
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch, request):
+    """Tests never touch the network (sources fall back to cache/snapshot), except tests
+    that build their own mock transport."""
+    if "mock_http" not in request.keywords:
+        monkeypatch.setenv("REDHERRING_OFFLINE", "1")

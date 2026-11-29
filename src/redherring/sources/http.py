@@ -55,6 +55,8 @@ def _trip(url: str, err: SourceUnavailable) -> SourceUnavailable:
 def request(client: httpx.Client, method: str, url: str, **kwargs) -> httpx.Response:
     """Rate-limited request with retries on network errors, 429 and 5xx."""
     host = urlparse(url).netloc
+    if os.environ.get("REDHERRING_OFFLINE") == "1":
+        raise SourceUnavailable(f"offline mode: {host} not contacted")
     if _down_until.get(host, 0.0) > time.monotonic():
         raise SourceUnavailable(f"{host} refused an earlier request in the last few minutes")
     last_err: Exception | None = None
