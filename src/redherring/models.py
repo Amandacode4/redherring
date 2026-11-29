@@ -264,6 +264,7 @@ class IpoMoneyTrail(ToolResponse):
     history: list[UtilisationPoint] = Field(
         default_factory=list, description="Cumulative utilisation by quarter, oldest first"
     )
+    plan_change_citations: list[Citation] = Field(default_factory=list)
 
 
 # --- company_report_card --------------------------------------------------------------

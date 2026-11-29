@@ -86,3 +86,24 @@ def test_plan_changes_flags_material_reallocations_only():
     [note] = plan_changes(objs)
     assert "Capex" in note and "₹1,227.6 → ₹0.0 cr" in note and "debt repayment" in note
     assert "General corporate" not in note  # routine top-up
+
+
+def test_cost_of_objects_names_moves_and_approval():
+    [ipo] = [r for r in parse_monitoring_report(FIX / "ola_ipo_qip_2026-09-30.pdf")
+             if r.issue_type == "IPO"]  # fmt: skip
+    assert ipo.object_names[6].startswith("Repayment or prepayment, in full or part, of the "
+                                          "indebtedness incurred")  # fmt: skip
+    moves = {(f.from_sn, f.to_sn): f.amount_cr for f in ipo.reallocations}
+    assert moves == {(1, 4): 850.64, (3, 4): 100.0, (1, 5): 77.0, (1, 6): 300.0, (3, 6): 570.0}
+    # Reconciles: all money out of object 1 equals its cut (1,227.64 -> 0)
+    assert round(sum(v for (f, _), v in moves.items() if f == 1), 2) == 1227.64
+    assert "postal ballot" in ipo.approval_note and "22nd August 2025" in ipo.approval_note
+
+
+def test_big_cut_severity_rule():
+    from redherring.ipo_money import big_cut
+
+    cut = ObjectUtilisation(object="Capex", planned_cr=1227.64, revised_cr=0.0)
+    small = ObjectUtilisation(object="GCP", planned_cr=51.58, revised_cr=52.72)
+    assert big_cut([cut]) and not big_cut([small])
+    assert big_cut([ObjectUtilisation(object="R&D", planned_cr=1600, revised_cr=930)])  # >=500 cr

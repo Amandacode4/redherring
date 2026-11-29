@@ -91,15 +91,16 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
     money = ipo_money.trace_ipo_money(query, cache=cache)
     for d in money.deviations_reported:
         findings.append(Finding(source_tool="trace_ipo_money", severity=Severity.HIGH, summary=d))
+    from redherring.ipo_money import big_cut
+
     for n in money.notes:
         if n.startswith("Worth checking"):
+            reallocation = "changed after listing" in n
+            sev = Severity.HIGH if reallocation and big_cut(money.objects) else Severity.MEDIUM
+            cites = money.plan_change_citations if reallocation else []
+            cites = cites or [c for o in money.objects for c in o.citations[-1:]][:2]
             findings.append(
-                Finding(
-                    source_tool="trace_ipo_money",
-                    severity=Severity.MEDIUM,
-                    summary=n,
-                    citations=[c for o in money.objects for c in o.citations[-1:]][:2],
-                )
+                Finding(source_tool="trace_ipo_money", severity=sev, summary=n, citations=cites)
             )
 
     order = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}

@@ -21,7 +21,10 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from redherring.parsing.pdf import ParsedPdf, extract_pages
-from redherring.parsing.tables import TO_CRORE
+from redherring.parsing.tables import (
+    TO_CRORE,  # noqa: F811
+    page_lines,
+)
 
 _MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 # Amounts carry decimals or thousands separators; bare integers are serial numbers.
@@ -40,6 +43,12 @@ class ObjectProgress(BaseModel):
     page: int
 
 
+class Reallocation(BaseModel):
+    from_sn: int
+    to_sn: int
+    amount_cr: float
+
+
 class MonitoringReport(BaseModel):
     source_path: str
     url: str | None = None
@@ -48,6 +57,11 @@ class MonitoringReport(BaseModel):
     unit_to_crore: float = 1.0
     rows: list[ObjectProgress] = Field(default_factory=list)
     first_page: int = 1
+    # From section 4(i) "Cost of object(s)", when present:
+    object_names: dict[int, str] = Field(default_factory=dict)
+    reallocations: list[Reallocation] = Field(default_factory=list)
+    approval_note: str | None = None
+    cost_page: int | None = None
 
 
 def _num(tok: str) -> float:
@@ -83,6 +97,111 @@ def _segments(pdf: ParsedPdf) -> list[tuple[int, int]]:
     starts[0] = 1
     ends = [s - 1 for s in starts[1:]] + [pdf.page_count]
     return list(zip(starts, ends, strict=True))
+
+
+_FLOW = re.compile(
+    r"(?i)INR\s*([\d,]+(?:\.\d+)?)\s*(?:crores?)?\s*allocated\s+out\s+of\s+Object\s*(\d+)"
+)
+
+
+def parse_cost_of_objects(path: str | Path, pdf: ParsedPdf, lo: int, hi: int):  # noqa: ANN201
+    """Section 4(i): object names (Item Head column), reallocations stated in the comments
+    ("INR 300 crore allocated out of Object 1" in row 6 = 300 moved from 1 to 6) and the
+    approval footnote. Returns (names, reallocations, approval_note, page)."""
+    start = next(
+        (p for p in range(lo, hi + 1) if re.search(r"(?i)cost of object", pdf.page(p).text)), None
+    )
+    if start is None:
+        return {}, [], None, None
+    # Collect positioned lines after the table header, until the Total row.
+    rows: list[tuple[int, float, list]] = []  # (page, y, words)
+    header_x: dict[str, float] = {}
+    done = False
+    for p in range(start, min(hi, start + 3) + 1):
+        in_table = p != start
+        for ln in page_lines(path, p):
+            t = ln.text
+            if re.search(r"(?i)progress in the object|^\s*total\b", t):
+                done = True
+                break
+            if not in_table:
+                if re.search(r"(?i)\bitem\s+head\b", t):
+                    header_x["item"] = next(w.x0 for w in ln.words if w.text.lower() == "item")
+                    if r := next((w.x0 for w in ln.words if w.text.lower() == "reason"), None):
+                        header_x["reason"] = r
+                    in_table = True
+                continue
+            rows.append((p, ln.y, ln.words))
+        if done:
+            break
+    if not rows or "item" not in header_x:
+        return {}, [], None, start
+    item_lo = header_x["item"] - 45
+    anchors = [
+        i
+        for i, (_, _, ws) in enumerate(rows)
+        if ws and re.fullmatch(r"[1-9]|1[0-9]", ws[0].text) and ws[0].x0 < item_lo
+    ]
+    if not anchors:
+        return {}, [], None, start
+    # Assign every line to the nearest anchor on its page by vertical position; lines at
+    # the top of a page that has no nearby anchor continue the previous page's last row.
+    owner: dict[int, int] = {}
+    for i, (pg, y, _) in enumerate(rows):
+        same = [a for a in anchors if rows[a][0] == pg]
+        prev = [a for a in anchors if rows[a][0] < pg]
+        best = min(same, key=lambda a: abs(rows[a][1] - y)) if same else None
+        if best is None or (
+            prev and y < rows[same[0]][1] and rows[same[0]][1] - y > 45 and best == same[0]
+        ):
+            best = prev[-1] if prev else best
+        if best is not None:
+            owner[i] = best
+    names: dict[int, str] = {}
+    hi_x = header_x.get("reason", 1e9) - 2
+    for a in anchors:
+        sn = int(rows[a][2][0].text)
+        src_x = next((w.x0 for w in rows[a][2][1:] if re.match(r"(?i)same|-prosp", w.text)), None)
+        item_hi = src_x if src_x else header_x["item"] + 80
+        name_words = []
+        for i in sorted(k for k, o in owner.items() if o == a):
+            name_words += [w.text for w in rows[i][2] if item_lo < w.x0 < item_hi - 2]
+        name = re.sub(r"\s+", " ", " ".join(name_words)).strip(" -")
+        name = re.sub(r"^[^A-Za-z]*\)\s*|\s+\d{1,2}$|\s*\(the$", "", name).strip()
+        if re.search(r"[A-Za-z]{4}", name):
+            names[sn] = name
+    # Reallocations: read the comments column as one stream, and give each "INR X crore
+    # allocated out of Object k" to the row nearest its word "allocated" (the phrase can
+    # start on the line between two rows).
+    src_x0 = min(
+        (w.x0 for a in anchors for w in rows[a][2][1:] if re.match(r"(?i)same|-prosp", w.text)),
+        default=header_x["item"] + 80,
+    )
+    toks: list[tuple[str, int]] = []  # (word, row index)
+    for i, (_, _, ws) in enumerate(rows):
+        toks += [(w.text, i) for w in ws if src_x0 + 150 < w.x0 < hi_x and w.text != "N.A."]
+    stream, starts = "", []
+    for t, _ in toks:
+        starts.append(len(stream))
+        stream += t + " "
+    flows: list[Reallocation] = []
+    for m in _FLOW.finditer(stream):
+        k = stream.find("allocated", m.start())
+        ti = max(j for j, st in enumerate(starts) if st <= k)
+        row_i = toks[ti][1]
+        pg, y, _ = rows[row_i]
+        same = [a for a in anchors if rows[a][0] == pg] or anchors
+        dest = min(same, key=lambda a: abs(rows[a][1] - y) if rows[a][0] == pg else 1e9)
+        to_sn, frm = int(rows[dest][2][0].text), int(m[2])
+        if frm != to_sn:
+            flows.append(
+                Reallocation(from_sn=frm, to_sn=to_sn, amount_cr=float(m[1].replace(",", "")))
+            )
+    approval = None
+    flat = re.sub(r"\s+", " ", pdf.text_range(start, min(hi, start + 3)))
+    if m := re.search(r"\*\s*As per (.{10,220}?)(?:,? the cost and objects|\.\s)", flat):
+        approval = "As per " + m[1].strip()
+    return names, flows, approval, start
 
 
 def parse_monitoring_report(path: str | Path, url: str | None = None) -> list[MonitoringReport]:
@@ -160,5 +279,9 @@ def parse_monitoring_report(path: str | Path, url: str | None = None) -> list[Mo
                         page=p,
                     )
                 )
+        if rep.issue_type in ("IPO", "unknown"):
+            names, flows, approval, cpage = parse_cost_of_objects(path, pdf, lo, hi)
+            rep.object_names, rep.reallocations = names, flows
+            rep.approval_note, rep.cost_page = approval, cpage
         out.append(rep)
     return out

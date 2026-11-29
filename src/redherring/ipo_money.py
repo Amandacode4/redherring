@@ -22,7 +22,7 @@ from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable, new_client, request
 
-PARSER_VERSION = "7"
+PARSER_VERSION = "8"
 _STOP = {
     "the",
     "and",
@@ -358,15 +358,19 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
                 ou.as_of = r.quarter_ended
                 ou.citations.append(src.model_copy(update={"page": row.page}))
             trail.objects.append(ou)
+        # Object names from section 4(i) of any report (newest first).
+        names: dict[int, tuple[str, int | None, str | None]] = {}
+        for rep, _ in mars:
+            for sn_, nm in rep.object_names.items():
+                names.setdefault(sn_, (nm, rep.cost_page, rep.url))
         for row in numbered:  # objects in the report that the prospectus didn't have
+            if row.sn in names:
+                label = names[row.sn][0]
+            else:
+                label = f"unnamed in source (monitoring agency report p.{row.page})"
             trail.objects.append(
                 ObjectUtilisation(
-                    object="Added after the IPO: "
-                    + (
-                        row.label
-                        if re.search(r"[A-Za-z]{4}", row.label)
-                        else f"object no. {row.sn}"
-                    ),
+                    object="Added after the IPO: " + label,
                     revised_cr=round(row.proposed_cr, 2),
                     utilised_cr=round(row.utilised_cr, 2),
                     as_of=r.quarter_ended,
@@ -416,7 +420,18 @@ def trace_ipo_money(query: str, cache: Cache | None = None) -> IpoMoneyTrail:
             f"Utilisation as of {trail.as_of} (latest {trail.as_of_source}): "
             f"₹{used:,.1f} cr of ₹{net:,.1f} cr net proceeds used ({100 * used / net:.0f}%).",
         )
-    notes += plan_changes(trail.objects)
+    latest_rep = latest_mar[0] if use_mar and latest_mar else None
+    notes += plan_changes(trail.objects, latest_rep)
+    if latest_rep and latest_rep.cost_page:
+        trail.plan_change_citations = [
+            Citation(
+                source_doc="Monitoring agency report (IPO), cost of objects and approvals, quarter "
+                f"ended {latest_rep.quarter_ended}",
+                doc_type=DocType.MONITORING_AGENCY_REPORT,
+                page=latest_rep.cost_page,
+                url=latest_rep.url,
+            )
+        ]
     if ipo and not trail.deviations_reported:
         notes.append(f"{len(ipo)} IPO deviation statement(s) reviewed; none reports a deviation.")
     notes += spending_pattern(trail.objects)
@@ -435,23 +450,59 @@ def _match_row(item, index: int, rows: list):  # noqa: ANN001, ANN202
     return next((r for r in rows if r.sn == index + 1), None)
 
 
-def plan_changes(objects: list[ObjectUtilisation]) -> list[str]:
-    """Plain-language list of allocations changed after the IPO."""
+def _short(name: str, n: int = 70) -> str:
+    name = name.removeprefix("Added after the IPO: ")
+    return name if len(name) <= n else name[: n - 1].rstrip() + "…"
+
+
+def plan_changes(objects: list[ObjectUtilisation], report=None) -> list[str]:  # noqa: ANN001
+    """Plain-language account of allocations changed after the IPO: what was cut or added,
+    where the money moved (when the monitoring report states it) and the approval cited."""
     changed = []
     for o in objects:
         if o.planned_cr is None and o.revised_cr:
-            changed.append(
-                f"added '{o.object.removeprefix('Added after the IPO: ')}' "
-                f"(₹{o.revised_cr:,.1f} cr)"
-            )
+            changed.append(f"added '{_short(o.object)}' (₹{o.revised_cr:,.1f} cr)")
         elif o.deviation_cr and abs(o.deviation_cr) >= max(5.0, 0.05 * (o.planned_cr or 0)):
             # (small changes, e.g. GCP topped up from issue-expense savings, are routine)
-            changed.append(f"'{o.object[:60]}' ₹{o.planned_cr:,.1f} → ₹{o.revised_cr:,.1f} cr")
+            changed.append(
+                f"'{_short(o.object, 60)}' ₹{o.planned_cr:,.1f} → ₹{o.revised_cr:,.1f} cr"
+            )
     if not changed:
         return []
-    return [
-        "Worth checking: the use of IPO money was changed after listing: "
-        + "; ".join(changed)
-        + ". Changes like this need shareholder approval; see the "
-        "monitoring agency report and AGM/postal-ballot notices."
-    ]
+    text = "Worth checking: the use of IPO money was changed after listing: " + "; ".join(changed)
+    if report is not None and report.reallocations:
+        planned = [o for o in objects if o.planned_cr is not None]
+        added = [o for o in objects if o.planned_cr is None]
+
+        def name_of(sn: int) -> str:
+            if 1 <= sn <= len(planned):
+                return _short(planned[sn - 1].object, 45)
+            if sn in report.object_names:
+                return _short(report.object_names[sn], 45)
+            k = sn - len(planned) - 1
+            return _short(added[k].object, 45) if 0 <= k < len(added) else f"object {sn}"
+
+        moves = [
+            f"₹{f.amount_cr:,.1f} cr from '{name_of(f.from_sn)}' to '{name_of(f.to_sn)}'"
+            for f in report.reallocations
+        ]
+        text += ". Money moved: " + "; ".join(moves)
+    if report is not None and report.approval_note:
+        text += f". Approval cited in the monitoring agency report: {report.approval_note}"
+    else:
+        text += (
+            ". Changes like this need shareholder approval; see the monitoring agency "
+            "report and AGM/postal-ballot notices"
+        )
+    return [text + "."]
+
+
+def big_cut(objects: list[ObjectUtilisation]) -> bool:
+    """Severity rule: a stated object cut by at least half, or by ₹500 cr or more, after
+    listing is a high-severity finding (the money raised for it went somewhere else)."""
+    return any(
+        o.planned_cr
+        and o.revised_cr is not None
+        and (o.planned_cr - o.revised_cr) >= min(500.0, 0.5 * o.planned_cr)
+        for o in objects
+    )
