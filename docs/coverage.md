@@ -24,6 +24,16 @@ Every tool was run on 12 well-known listed companies with `scripts/coverage.py` 
 
 \* The first run used code from before two fixes: the OCR retry on every results letter (IREDA 31 minutes, Hyundai 8.5 minutes) and the website picker. With the current code, a first-time Swiggy report card takes 187 s locally, with peak memory of 370 MB.
 
+## On Render (free plan, 512 MB, ~0.1 CPU)
+
+- **Demo companies** (bundled snapshot): 8–12 s for a report card from a fresh container (checked by the `docker` CI job on every push).
+- **Swiggy from scratch**:
+  - The background-job flow worked: "processing" replies showed the steps done.
+  - The prospectus took ~240 s to download and read, against 26 s on a laptop.
+  - At ~440 s the instance restarted while reading results filings with OCR: it ran out of memory.
+  - Locally, peak memory is 370 MB with full OCR, 270 MB with the lighter server settings now in the Dockerfile (200 dpi, max 6 pages per document), and 189 MB with no OCR.
+  - The lighter settings were pushed (b2edadd), but Render hadn't deployed them by the end of this run, so the hosted Swiggy timing is still to be confirmed.
+
 ## Systematic bugs found and fixed in this run
 
 1. **Older SEBI filings use relative PDF links** (Paytm, Nykaa: "could not download"). Now joined to sebi.gov.in.

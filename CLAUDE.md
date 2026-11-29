@@ -100,6 +100,8 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - Server, stdio (Claude Desktop): `uv run redherring`
 - Server, HTTP: `uv run redherring --transport http --host 0.0.0.0 --port 8000` (serves `/mcp`, `/health`; set `REDHERRING_ALLOWED_HOSTS` when public)
 - One company end to end: `uv run python -c "from redherring.report_card import company_report_card as r; print(r('OLAELEC').model_dump_json(indent=2))"`
+- Coverage on 12 unseen companies: `uv run python scripts/coverage.py` → `data/coverage/results.json` (summary in docs/coverage.md)
+- Card screenshot: `uv run python scripts/card_preview.py OLAELEC` → docs/report-card.png (needs Chrome)
 - Backtest: `uv run python -m redherring.backtest 45` → `data/backtest/`; chart: `uv run python scripts/backtest_chart.py`
 - Claude Desktop config and manual UI checks: `docs/testing-in-claude.md`
 - Claims used in README/demo are verified in `docs/fact-check.md`; update it whenever a headline number changes.
