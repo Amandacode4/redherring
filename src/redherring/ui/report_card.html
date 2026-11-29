@@ -126,7 +126,7 @@
         .filter(Boolean).join(" · ")));
     const asof = d.data_as_of || [];
     if (asof.length) app.append($("div", {class: "sub dataasof"}, "Data as of: " + asof
-      .map(x => `${x.source.replace(/^Latest /, "")} ${x.as_of || "?"}`).join(" · ")));
+      .map(x => `${x.source.replace(/^Latest /, "").toLowerCase().replace(/^ipo/, "IPO")} ${x.as_of || "?"}`).join(" · ")));
 
     app.append($("div", {class: "row"},
       gauge("Prospectus risk score (higher = more red flags)", d.prospectus_risk_score, true,

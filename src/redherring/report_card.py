@@ -25,6 +25,13 @@ from redherring.sources import exchange
 from redherring.sources.cache import Cache
 
 
+def _clip(text: str, n: int) -> str:
+    """Shorten at a word boundary, marking the cut."""
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
 def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
     cache = cache or Cache()
     scan = prospectus.scan_prospectus(query, cache=cache)
@@ -54,7 +61,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
                 Finding(
                     source_tool="check_promises",
                     severity=Severity.MEDIUM,
-                    summary=f'Promise {c.status.value}: "{c.promise.statement[:200]}" '
+                    summary=f'Promise {c.status.value}: "{_clip(c.promise.statement, 200)}" '
                     f"({c.promise.quarter}). {c.evidence[:200]}",
                     citations=[c.promise.citation, *c.citations[1:]],
                 )

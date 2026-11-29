@@ -486,7 +486,10 @@ def plan_changes(objects: list[ObjectUtilisation], report=None) -> list[str]:  #
             f"₹{f.amount_cr:,.1f} cr from '{name_of(f.from_sn)}' to '{name_of(f.to_sn)}'"
             for f in report.reallocations
         ]
-        text += ". Money moved: " + "; ".join(moves)
+        moved = sum(f.amount_cr for f in report.reallocations)
+        total = sum(o.planned_cr for o in planned)
+        share = f" ({100 * moved / total:.0f}% of the ₹{total:,.1f} cr planned)" if total else ""
+        text += f". In total ₹{moved:,.1f} cr was moved{share}: " + "; ".join(moves)
     if report is not None and report.approval_note:
         text += f". Approval cited in the monitoring agency report: {report.approval_note}"
     else:
