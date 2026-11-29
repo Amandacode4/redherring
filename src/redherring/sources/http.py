@@ -1,4 +1,4 @@
-"""Shared polite HTTP client: realistic User-Agent, per-host rate limit, retries.
+"""Shared polite HTTP client: honest User-Agent, per-host rate limit, retries.
 
 We do not try to get around bot protection. If a site refuses us (403/Akamai, WAF page),
 callers get `SourceUnavailable` and must fall back to cached or user-supplied files.
@@ -12,10 +12,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-USER_AGENT = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-)
+# Honest identification with a contact URL. We never pretend to be a browser.
+USER_AGENT = "RedHerring/0.2 (filings research tool; +https://github.com/Amandacode4/redherring)"
 MIN_INTERVAL_S = 1.5  # between requests to the same host
 RETRIES = 2
 TIMEOUT_S = 30.0

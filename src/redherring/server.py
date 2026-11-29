@@ -160,6 +160,24 @@ async def health(_request):  # noqa: ANN001, ANN201 - Starlette handler
     )
 
 
+_DIAG: dict = {}
+
+
+@mcp.custom_route("/diagnostics", methods=["GET"])
+async def diagnostics(_request):  # noqa: ANN001, ANN201 - Starlette handler
+    """Which public sources answer from this host (cached 10 min; not linked anywhere)."""
+    import asyncio
+    import time
+
+    from starlette.responses import JSONResponse
+
+    from redherring.sources.probe import run_probes
+
+    if not _DIAG or time.time() - _DIAG["at"] > 600:
+        _DIAG.update(at=time.time(), results=await asyncio.to_thread(run_probes))
+    return JSONResponse({"checked_at": _DIAG["at"], "results": _DIAG["results"]})
+
+
 def main(argv: list[str] | None = None) -> None:
     """`redherring` (stdio, for Claude Desktop) or `redherring --transport http` (remote).
 
