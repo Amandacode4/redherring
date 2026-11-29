@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from importlib.resources import files
+from pathlib import Path
 
 from mcp.server.apps import Apps
 from mcp.server.mcpserver import MCPServer
@@ -167,6 +168,7 @@ _DIAG: dict = {}
 async def diagnostics(_request):  # noqa: ANN001, ANN201 - Starlette handler
     """Which public sources answer from this host (cached 10 min; not linked anywhere)."""
     import asyncio
+    import os
     import time
 
     from starlette.responses import JSONResponse
@@ -175,7 +177,15 @@ async def diagnostics(_request):  # noqa: ANN001, ANN201 - Starlette handler
 
     if not _DIAG or time.time() - _DIAG["at"] > 600:
         _DIAG.update(at=time.time(), results=await asyncio.to_thread(run_probes))
-    return JSONResponse({"checked_at": _DIAG["at"], "results": _DIAG["results"]})
+    import resource
+
+    mem = {"peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+    try:  # Linux: current RSS
+        rss = Path("/proc/self/statm").read_text().split()[1]
+        mem["rss_mb"] = round(int(rss) * os.sysconf("SC_PAGE_SIZE") / 1e6)
+    except OSError:
+        pass
+    return JSONResponse({"checked_at": _DIAG["at"], "memory": mem, "results": _DIAG["results"]})
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -122,10 +122,17 @@ def extract_pages(path: str | Path, force_ocr: bool = False) -> ParsedPdf:
     pages: list[PageText] = []
     empty: list[int] = []
     ocr: list[int] = []
+    max_ocr = int(os.environ.get("REDHERRING_OCR_MAX_PAGES", "20"))
     with pymupdf.open(path) as doc:
         for i, page in enumerate(doc, start=1):
+            if i % 50 == 0:
+                pymupdf.TOOLS.store_shrink(100)  # drop MuPDF's cache of decoded pages
             text = "" if force_ocr else _ZERO_WIDTH.sub("", page.get_text("text", sort=True))
-            if len(text.strip()) < _MIN_TEXT_CHARS and (tp := ocr_textpage(page)) is not None:
+            if (
+                len(text.strip()) < _MIN_TEXT_CHARS
+                and len(ocr) < max_ocr  # OCR is slow and memory-hungry: cap it per document
+                and (tp := ocr_textpage(page)) is not None
+            ):
                 text = _ZERO_WIDTH.sub("", page.get_text("text", textpage=tp, sort=True))
                 ocr.append(i)
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -144,7 +151,29 @@ def is_toc_page(page: PageText, min_toc_lines: int = 5) -> bool:
     head = " ".join(page.lines[:5]).upper()
     if "TABLE OF CONTENTS" in head or re.search(r"\bCONTENTS\b", head):
         return True
-    return sum(1 for ln in page.lines if _TOC_LINE.match(ln)) >= min_toc_lines
+    return sum(1 for ln in page.lines if is_toc_line(ln)) >= min_toc_lines
+
+
+_TRAILING_PAGE = re.compile(r"\d{1,4}\s*$")
+
+
+def is_toc_line(line: str) -> bool:
+    """'Heading ..... 123' or 'Heading    123': text, then dot leaders / a wide gap / a tab,
+    then a page number. Linear time (the old regex backtracked badly on long lines; a
+    541-page prospectus spent 86 s here)."""
+    m = _TRAILING_PAGE.search(line)
+    if not m:
+        return False
+    head = line[: m.start()]
+    stripped = head.rstrip(" ")
+    gap = len(head) - len(stripped)
+    if stripped.endswith("..."):
+        stripped = stripped.rstrip(".").rstrip()
+    elif stripped.endswith("\t") or gap >= 2 or head.endswith("\t"):
+        stripped = stripped.rstrip("\t ")
+    else:
+        return False
+    return len(stripped) >= 3
 
 
 def _heading_matches(line: str, patterns: list[re.Pattern[str]], uppercase_only: bool) -> bool:
