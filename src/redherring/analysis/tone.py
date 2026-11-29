@@ -102,12 +102,10 @@ def hedge_score(t: Transcript) -> tuple[float, list[str], int]:
         return 0.0, [], 0
     scored = [(sentence_score(s), s) for s in sents]
     total = sum(sc for sc, _ in scored)
-    # Examples: the strongest real hedges of the quarter (strong phrase, or several signals).
-    ranked = sorted(
-        (x for x in scored if (x[0] >= 2 and STRONG_RX.search(x[1])) or x[0] >= 2.5),
-        key=lambda x: -x[0],
-    )
-    examples = [s for _, s in ranked if 30 <= len(s) <= 300][:3]
+    # Examples: the sentences that produced the score, strongest first. Every quarter with
+    # a score above zero shows at least one, even if its matches are only weak signals.
+    ranked = sorted((x for x in scored if x[0] > 0), key=lambda x: -x[0])
+    examples = [s if len(s) <= 300 else s[:297] + "..." for _, s in ranked[:3]]
     return round(1000 * total / words, 2), examples, words
 
 

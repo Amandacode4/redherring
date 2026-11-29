@@ -332,3 +332,9 @@ def test_hypothetical_is_not_a_confident_statement():
     assert [s for s, _ in bullish_statements(t)] == [
         "We are very confident about demand this year."
     ]
+
+
+def test_every_scored_quarter_has_examples():
+    t = T("Q2FY26", "Demand softness persisted this quarter. " + "Fine. " * 80)
+    score, examples, _ = hedge_score(t)
+    assert score > 0 and examples == ["Demand softness persisted this quarter."]
