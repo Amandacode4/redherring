@@ -209,7 +209,14 @@ class InsiderAction(BaseModel):
     dilution_pct: float | None = Field(
         default=None, description="Stake fall explained by new shares issued (percentage points)"
     )
+    since: dt.date | None = Field(default=None, description="Start of the period (stake falls)")
+    stated_reason: str | None = Field(
+        default=None, description="The company's own stated reason for a sale, quoted"
+    )
     citation: Citation
+    evidence: list[Citation] = Field(
+        default_factory=list, description="Further sources: company statements, bulk deals"
+    )
 
 
 class Contradiction(BaseModel):

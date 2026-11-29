@@ -106,6 +106,12 @@ def stake_actions(points: list[ShareholdingPoint], symbol: str) -> list[InsiderA
                 pct_of_equity=drop,
                 sold_pct=sold,
                 dilution_pct=dil,
+                shares=float(prev.promoter_shares - cur.promoter_shares)
+                if prev.promoter_shares
+                and cur.promoter_shares
+                and prev.promoter_shares > cur.promoter_shares
+                else None,
+                since=prev.date,
                 detail=detail,
                 citation=Citation(
                     source_doc=f"{symbol} shareholding pattern as of {cur.date} "
@@ -132,6 +138,8 @@ def severity_for(action: InsiderAction) -> tuple[Severity, str]:
     - pledge invoked by the lender: HIGH ('pledge invoked')
     - pledge whose filing states its purpose (rights-issue subscription, securing a
       group company's borrowing): LOW ('explained by filing'); otherwise MEDIUM
+    - promoter sale whose company disclosure states a specific purpose (repay a loan or
+      debt, release pledges, pay tax): MEDIUM ('shares sold, reason stated')
     - promoter stake fall with share counts known: unexplained (sold) part >= 2 pp HIGH,
       >= 0.25 pp MEDIUM, else LOW; fully explained by dilution: LOW ('dilution, not selling')
     - stake fall without share counts: MEDIUM ('selling or dilution: unknown')
@@ -148,10 +156,103 @@ def severity_for(action: InsiderAction) -> tuple[Severity, str]:
             return Severity.MEDIUM, "selling or dilution: unknown"
         if action.sold_pct < 0.05:
             return Severity.LOW, "dilution, not selling"
+        if action.stated_reason and _SPECIFIC_REASON.search(action.stated_reason):
+            # still a sale; a specific stated purpose (repaying a loan, releasing pledges)
+            # caps it at MEDIUM
+            return Severity.MEDIUM, "shares sold, reason stated"
         if action.sold_pct >= 2:
             return Severity.HIGH, "shares sold"
         return (Severity.MEDIUM if action.sold_pct >= 0.25 else Severity.LOW), "shares sold"
     return Severity.MEDIUM, "shares sold"
+
+
+_SPECIFIC_REASON = re.compile(r"(?i)\b(repay\w*|loan|debt|deleverag\w*|pledge\w*|tax\w*)\b")
+_GENERAL_REASON = re.compile(
+    r"(?i)\b(aimed at|in order to|purpose|allocated to|to increase|free float|liquidity|"
+    r"solely)\b"
+)
+_SALE_CONTEXT = re.compile(
+    r"(?i)\b(monetis\w*|monetiz\w*|sale|sold|sell\w*|divest\w*|stake|placement|proceeds|"
+    r"offering|bookbuilding)\b"
+)
+_BOILERPLATE = re.compile(r"(?i)jurisdiction|securities act|not for (?:publication|distribution)")
+_SALE_STATEMENT = re.compile(
+    r"(?i)company statement|monetis|stake sale|sale of (?:equity )?shares|bulk deal|block deal|"
+    r"regulation 29|reg\.? ?29|substantial acquisition|disposal of shares|"
+    r"press release by [^:]{0,60}promoter"
+)
+
+
+def is_sale_statement(title: str) -> bool:
+    """Announcements that may explain a promoter sale (company statements, Reg 29, deals)."""
+    return bool(_SALE_STATEMENT.search(title))
+
+
+def sale_reason(text: str) -> str | None:
+    """The filing's own words on why promoter shares were sold, quoted verbatim: the first
+    sentence about the sale that gives a specific purpose (repay a loan, release pledges,
+    deleverage, pay tax), else one that gives a general aim (free float, liquidity)."""
+    flat = re.sub(r"\s+", " ", text)
+    if "Company Statement:" in flat:
+        flat = flat[flat.index("Company Statement:") + len("Company Statement:") :]
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-Z“\"(])", flat)]
+    sents = [x for x in sents if _SALE_CONTEXT.search(x) and not _BOILERPLATE.search(x)]
+    # a specific purpose (repay a loan, release pledges, deleverage) first, else a general aim
+    for rx in (_SPECIFIC_REASON, _GENERAL_REASON):
+        for sent in sents:
+            if rx.search(sent):
+                return sent if len(sent) <= 320 else sent[:317] + "…"
+    return None
+
+
+def _kind(doc: Document) -> str:
+    return "promoter press release" if "press release" in doc.title.lower() else "company statement"
+
+
+def attach_sale_evidence(
+    action: InsiderAction,
+    deals: list[dict],
+    statements: list[tuple[Document, str]],
+) -> None:
+    """Add the bulk/block deals in the period and the company's stated reason to a stake
+    fall that involved fewer promoter shares (a sale or transfer)."""
+    sells = [d for d in deals if d["side"] == "SELL"]
+    if sells:
+        total = sum(d["qty"] for d in sells)
+        rows = "; ".join(
+            f"{d['date']} {d['client']} sold {d['qty']:,} at ₹{d['price']:,.2f} ({d['kind']})"
+            for d in sells
+        )
+        match = ""
+        if action.shares:
+            match = (
+                " (equals the fall in promoter-group shares)"
+                if abs(total - action.shares) <= 0.001 * action.shares
+                else f" (promoter-group shares fell by {action.shares:,.0f})"
+            )
+        action.detail = (action.detail or "") + f" NSE deals: {rows}; total {total:,}{match}."
+        action.evidence.append(
+            Citation(
+                source_doc=f"NSE bulk/block deals, {sells[0]['date']} to {sells[-1]['date']}",
+                doc_type=DocType.INSIDER_DISCLOSURE,
+                url=sells[0].get("url"),
+            )
+        )
+    for doc, text in sorted(statements, key=lambda x: x[0].date or dt.date.max):
+        reason = sale_reason(text)
+        if reason:
+            action.stated_reason = reason
+            action.detail = (action.detail or "") + (
+                f' Stated reason ({_kind(doc)}, {doc.date}): "{reason}"'
+            )
+            action.evidence.append(
+                Citation(
+                    source_doc=f"Company statement filed {doc.date}",
+                    doc_type=DocType.INSIDER_DISCLOSURE,
+                    url=doc.url,
+                )  # fmt: skip
+            )
+            break
 
 
 _PLEDGE_WORDS = re.compile(r"(?i)\b(pledg\w*|encumbrance|non-disposal undertaking|NDU)\b")

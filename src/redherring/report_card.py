@@ -96,7 +96,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
                 source_tool="say_vs_do",
                 severity=c.severity,
                 summary=c.explanation,
-                citations=[c.statement_citation, c.action.citation],
+                citations=[c.statement_citation, c.action.citation, *c.action.evidence],
             )
         )
 

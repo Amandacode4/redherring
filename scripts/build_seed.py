@@ -59,7 +59,9 @@ def main() -> None:
         by_symbol = CACHE_DIR / slugify(sym)
         for rel in ["nse_announcements/announcements.json", "nse_shareholding/shareholding.json"]:
             total += _copy(by_symbol / rel, SEED_DIR)
-        for f in sorted((by_symbol / "shp_counts").glob("*.json")):
+        for f in sorted(
+            [*(by_symbol / "shp_counts").glob("*.json"), *(by_symbol / "nse_deals").glob("*.json")]
+        ):
             if not f.name.endswith(".meta.json"):
                 total += _copy(f, SEED_DIR)
     total += _copy(CACHE_DIR / "_nse" / "master" / "EQUITY_L.csv", SEED_DIR)

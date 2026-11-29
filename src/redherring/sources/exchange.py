@@ -320,6 +320,58 @@ def shareholding_counts(symbol: str, points: list[dict], cache: Cache | None = N
             pt.update(counts)
 
 
+DEALS_PAGE = "https://www.nseindia.com/report-detail/display-bulk-and-block-deals"
+DEALS_API = (
+    "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals?optionType={kind}"
+    "&symbol={symbol}&from={f}&to={t}"
+)
+
+
+def fetch_deals(
+    symbol: str, start: dt.date, end: dt.date, cache: Cache | None = None
+) -> tuple[list[dict], str | None]:
+    """NSE bulk and block deals for a symbol in [start, end].
+
+    Verified 2026-11-29: rows have BD_DT_DATE ("16-DEC-2025"), BD_CLIENT_NAME,
+    BD_BUY_SELL, BD_QTY_TRD, BD_TP_WATP (weighted average price). A past window never
+    changes, so it is cached for good once fetched.
+    """
+    cache = cache or Cache()
+    out, note = [], None
+    f_, t_ = start.strftime("%d-%m-%Y"), end.strftime("%d-%m-%Y")
+    for kind in ("bulk_deals", "block_deals"):
+        url = DEALS_API.format(kind=kind, symbol=symbol, f=f_, t=t_)
+
+        def _dl(u: str = url) -> bytes:
+            with new_client() as c:
+                request(c, "GET", DEALS_PAGE)
+                r = request(c, "GET", u, headers={"Referer": DEALS_PAGE})
+                json.loads(r.text)  # must be JSON, not a block page
+                return r.content
+
+        name = f"{kind}_{start}_{end}.json"
+        try:
+            fresh = None if end < dt.date.today() else dt.timedelta(days=1)
+            got = cache.fetch(symbol, "nse_deals", name, _dl, url=url, max_age=fresh)
+        except SourceUnavailable as e:
+            note = f"NSE bulk/block deals unavailable ({e})."
+            continue
+        for r in json.loads(got.path.read_text()).get("data", []):
+            try:
+                out.append({
+                    "kind": kind.split("_")[0],
+                    "date": dt.datetime.strptime(r["BD_DT_DATE"], "%d-%b-%Y").date(),
+                    "client": r.get("BD_CLIENT_NAME", "").strip(),
+                    "side": r.get("BD_BUY_SELL", "").upper(),
+                    "qty": int(r["BD_QTY_TRD"]),
+                    "price": float(r["BD_TP_WATP"]),
+                    "url": DEALS_PAGE,
+                })  # fmt: skip
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sorted(out, key=lambda d: d["date"]), note
+
+
 def raw_announcements(symbol: str, cache: Cache | None = None) -> list[Document]:
     """All announcements incl. ones the classifier skips (e.g. allotments), newest first."""
     cache = cache or Cache()

@@ -10,7 +10,9 @@ from redherring.analysis import promises as P
 from redherring.analysis.say_vs_do import (
     ShareholdingPoint,
     announcement_actions,
+    attach_sale_evidence,
     find_contradictions,
+    is_sale_statement,
     stake_actions,
 )
 from redherring.analysis.tone import tone_by_quarter, trend_summary
@@ -174,6 +176,32 @@ def _filing_texts(company: Company, docs: list, cache: Cache) -> dict[str, str]:
     return out
 
 
+def _doc_text(company: Company, url: str, cache: Cache) -> str | None:
+    """Text of an exchange filing (first pages), cached as insider_texts/<name>.txt."""
+    import re
+
+    from redherring.parsing.pdf import extract_pages
+    from redherring.sources.http import new_client, request
+
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", url.rsplit("/", 1)[-1])
+    if hit := cache.get(company.name, "insider_texts", name + ".txt"):
+        return hit.path.read_text()
+    if not url.lower().endswith(".pdf"):
+        return None
+
+    def _get() -> bytes:
+        with new_client() as c:
+            return request(c, "GET", url).content
+
+    try:
+        f = cache.fetch(company.name, "insider_filings", name, _get, url=url)
+        text = extract_pages(f.path).text_range(1, 4)
+    except Exception:  # noqa: BLE001 - a missing filing just means no quoted reason
+        return None
+    cache.put(company.name, "insider_texts", name + ".txt", text.encode(), url=url)
+    return text
+
+
 def _official(company: Company, cache: Cache, notes: list[str]):  # noqa: ANN202
     """Official consolidated revenue (₹ crore) by period, calibrated against the prospectus."""
     from redherring.official import load_official_revenue
@@ -204,7 +232,20 @@ def say_vs_do(query: str, quarters: int | None = None, cache: Cache | None = Non
                 notes.append(note)
             exchange.shareholding_counts(company.nse_symbol, rows, cache)
             pts = [ShareholdingPoint(**r) for r in rows]
-            actions += stake_actions(pts, company.nse_symbol)
+            stakes = stake_actions(pts, company.nse_symbol)
+            raw = exchange.raw_announcements(company.nse_symbol, cache)
+            for a in stakes:
+                if a.sold_pct is None or a.sold_pct < 0.05 or a.since is None:
+                    continue
+                end = a.date + dt.timedelta(days=15)
+                deals, note = exchange.fetch_deals(company.nse_symbol, a.since, a.date, cache)
+                if note:
+                    notes.append(note)
+                stmts = [d for d in raw if d.date and a.since < d.date <= end
+                         and is_sale_statement(d.title) and d.url]  # fmt: skip
+                texts = [(d, t) for d in stmts if (t := _doc_text(company, d.url, cache))]
+                attach_sale_evidence(a, deals, texts)
+            actions += stakes
         except SourceUnavailable as e:
             notes.append(f"Shareholding history unavailable ({e}).")
         docs, _ = exchange.list_exchange_documents(company, cache)

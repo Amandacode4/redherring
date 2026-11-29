@@ -81,4 +81,6 @@ def request(client: httpx.Client, method: str, url: str, **kwargs) -> httpx.Resp
                 _down_until.pop(host, None)
                 return resp
         time.sleep(2**attempt)
-    raise _trip(url, SourceUnavailable(f"{url} failed after {RETRIES + 1} attempts: {last_err}"))
+    err = SourceUnavailable(f"{url} failed after {RETRIES + 1} attempts: {last_err}")
+    # trip only when the host itself is unreachable, not when one endpoint returns 5xx
+    raise _trip(url, err) if isinstance(last_err, httpx.TransportError) else err
