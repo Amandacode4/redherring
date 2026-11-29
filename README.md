@@ -1,5 +1,7 @@
 # RedHerring
 
+[![tests](https://github.com/Amandacode4/redherring/actions/workflows/tests.yml/badge.svg)](https://github.com/Amandacode4/redherring/actions/workflows/tests.yml)
+
 **RedHerring shows you what an Indian company's IPO prospectus hid, what management promised since, and whether insiders' actions match their words, with a source for every claim.**
 
 It's an [MCP](https://modelcontextprotocol.io) server for Claude. Ask *"Give me a report card on Ola Electric"* or *"What did DOMS management promise, and did they deliver?"* and it answers from the filings themselves (SEBI offer documents, earnings-call transcripts, shareholding, pledge and fund-utilisation reports), quoting the page or call each claim comes from.
