@@ -29,7 +29,7 @@ from redherring.parsing.transcript import Transcript
 from redherring.sources import exchange
 from redherring.sources.cache import Cache
 from redherring.sources.http import SourceUnavailable
-from redherring.sources.transcripts import load_transcripts
+from redherring.sources.transcripts import load_transcripts_with_coverage
 
 METHOD_NOTE = (
     "Promises are extracted by pattern (forward-looking management sentence + metric + "
@@ -48,18 +48,25 @@ def _transcripts(
     company, notes = _resolve(query, cache)
     if company is None:
         return None, [], notes or [f"No company matches {query!r}."]
-    ts, tnotes = load_transcripts(company, quarters, cache)
-    return company, ts, notes + tnotes
+    ts, tnotes, coverage = load_transcripts_with_coverage(company, quarters, cache)
+    out = _Notes(notes + tnotes)
+    out.missing = sum(c.status in ("failed", "website_only") for c in coverage)
+    return company, ts, out
+
+
+class _Notes(list):
+    """Notes plus how many listed transcripts couldn't be analysed."""
+
+    missing: int = 0
 
 
 def _status(ts: list[Transcript], notes: list[str]) -> ResponseStatus:
+    """OK unless part of the output is genuinely missing: here, a transcript the exchange
+    lists that couldn't be analysed (failed, or only on the company's website). Falling
+    back to cached or bundled data is not partial; the notes say so."""
     if not ts:
         return ResponseStatus.NOT_FOUND
-    return (
-        ResponseStatus.PARTIAL
-        if any("not" in n or "only" in n for n in notes)
-        else (ResponseStatus.OK)
-    )
+    return ResponseStatus.PARTIAL if getattr(notes, "missing", 0) else ResponseStatus.OK
 
 
 def extract_promises(query: str, quarters: int = 8, cache: Cache | None = None) -> PromiseLedger:

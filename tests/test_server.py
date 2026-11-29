@@ -47,3 +47,25 @@ def test_report_card_shows_data_as_of():
     assert "data_as_of" in ReportCard.model_fields
     html = (Path(__file__).parents[1] / "src/redherring/ui/report_card.html").read_text()
     assert "d.data_as_of" in html and "Data as of" in html
+
+
+def test_partial_only_when_output_is_missing():
+    from redherring.concalls import _Notes, _status
+    from redherring.models import ResponseStatus
+
+    ts = [object()]
+    notes = _Notes(["Live fetch failed (403); using bundled snapshot from 2026-11-28.",
+                    "8 figures differed between filings and were not used."])  # fmt: skip
+    assert _status(ts, notes) == ResponseStatus.OK
+    notes.missing = 1  # a listed transcript couldn't be analysed
+    assert _status(ts, notes) == ResponseStatus.PARTIAL
+
+
+def test_card_shows_snapshot_date():
+    from pathlib import Path
+
+    from redherring.models import ReportCard
+
+    assert "snapshot_date" in ReportCard.model_fields
+    html = (Path(__file__).parents[1] / "src/redherring/ui/report_card.html").read_text()
+    assert "d.snapshot_date" in html

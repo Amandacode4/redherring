@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import re
+
 from redherring import concalls, ipo_money, prospectus
 from redherring.analysis.scoring import (
     CREDIBILITY_FORMULA,
@@ -23,6 +26,8 @@ from redherring.models import (
 )
 from redherring.sources import exchange
 from redherring.sources.cache import Cache
+
+_SNAP = re.compile(r"bundled snapshot from (\d{4}-\d\d-\d\d)")
 
 
 def _clip(text: str, n: int) -> str:
@@ -117,11 +122,17 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
 
     as_of = data_as_of(scan.company, scan.document, tone, money, cache)
     # Say when any part came from the bundled snapshot or a stale cache (live fetch failed).
-    fallbacks = sorted({n for x in (scan, card, tone, svd, money) for n in x.notes
-                        if "Live fetch failed" in n or "bundled snapshot" in n})  # fmt: skip
-    if fallbacks:
-        notes.insert(0, fallbacks[0] + (f" ({len(fallbacks) - 1} more source(s) likewise.)"
-                                        if len(fallbacks) > 1 else ""))  # fmt: skip
+    # That is a successful fallback, not a partial result.
+    fallbacks = {n for x in (scan, card, tone, svd, money) for n in x.notes
+                 if "Live fetch failed" in n}  # fmt: skip
+    snap_dates = sorted({m[1] for n in fallbacks
+                         if (m := _SNAP.search(n))})  # fmt: skip
+    snapshot_date = dt.date.fromisoformat(snap_dates[0]) if snap_dates else None
+    if snapshot_date:
+        notes.insert(0, "Live NSE fetch blocked from this host; using bundled snapshot dated "
+                        f"{snapshot_date}.")  # fmt: skip
+    elif fallbacks:
+        notes.insert(0, sorted(fallbacks)[0])
     order = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
     findings.sort(key=lambda f: order[f.severity])
     notes += [f"Risk score: {RISK_FORMULA}", f"Credibility score: {CREDIBILITY_FORMULA}"]
@@ -152,6 +163,7 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
         ipo_history=money.history,
         tone=tone.quarters,
         data_as_of=as_of,
+        snapshot_date=snapshot_date,
     )
 
 

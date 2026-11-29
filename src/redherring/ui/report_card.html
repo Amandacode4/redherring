@@ -124,6 +124,8 @@
     app.append($("h1", {}, c.name),
       $("div", {class: "sub"}, [c.nse_symbol && `NSE: ${c.nse_symbol}`, c.listing_date && `listed ${c.listing_date}`]
         .filter(Boolean).join(" · ")));
+    if (d.snapshot_date) app.append($("div", {class: "sub dataasof"},
+      `Live NSE data blocked from this server; using the bundled snapshot dated ${d.snapshot_date}.`));
     const asof = d.data_as_of || [];
     if (asof.length) app.append($("div", {class: "sub dataasof"}, "Data as of: " + asof
       .map(x => `${x.source.replace(/^Latest /, "").toLowerCase().replace(/^ipo/, "IPO")} ${x.as_of || "?"}`).join(" · ")));

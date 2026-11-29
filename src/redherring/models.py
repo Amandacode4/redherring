@@ -335,3 +335,8 @@ class ReportCard(ToolResponse):
     data_as_of: list[SourceDate] = Field(
         default_factory=list, description="Newest filing used, per source"
     )
+    snapshot_date: dt.date | None = Field(
+        default=None,
+        description="Set when live exchange data was unreachable and the bundled snapshot "
+        "(dated) was used instead",
+    )

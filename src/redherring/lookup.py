@@ -135,7 +135,10 @@ def find_company(query: str, cache: Cache | None = None) -> FindCompanyResult:
     if manifest:
         notes += manifest.notes
 
-    degraded = any("unavailable" in n or "failed" in n for n in sebi_notes + exch_notes)
+    # degraded = a source gave nothing; falling back to cached/bundled data is not
+    degraded = any(
+        ("unavailable" in n or "failed" in n) and "using" not in n for n in sebi_notes + exch_notes
+    )
     return FindCompanyResult(
         status=ResponseStatus.PARTIAL if degraded else ResponseStatus.OK,
         notes=notes,
