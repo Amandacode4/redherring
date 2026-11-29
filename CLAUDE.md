@@ -125,14 +125,21 @@ Red-flag checks for `scan_prospectus` (each one = a pure function + a test):
 - **Quote filings, don't characterise them.** E.g. pledges: quote the stated purpose instead of inferring motive.
 - Tone output is a keyword-based "cautious-language index"; keep wording modest.
 
-## Source status (verified 2026-11-28)
-- SEBI filings search: works (needs session cookie + XHR header; see `sources/sebi.py`)
-- NSE announcements, shareholding history, equity list, bhavcopy, index closes: work
-- NSE quote / PIT / pledge APIs and the BSE API: blocked or empty for scripts; not used
-- Some companies (e.g. Hyundai) file only a cover letter for transcripts; the PDF is on their website
-- NSE `corporates-financial-results` API returns only ~3 old quarters; results PDFs from announcements are used instead (some are scans with no text)
-- Docker: Colima + docker CLI installed (Nov 29). `colima start` then `docker build -t redherring:local .`; image built and tested end to end
-- OCR: Tesseract (`/opt/homebrew/share/tessdata`) is used for pages with no text layer, and `parse_results` retries with forced OCR when a filing's embedded text is garbled. Set `REDHERRING_OCR=0` to disable
+## Sources (verified 2026-11-29, local and from Render; details in docs/sources.md)
+- **Never evade bot protection.** Honest User-Agent (`RedHerring/0.2 (...; +github URL)`), official public endpoints only, polite per-host rate limits. No proxies, no browser spoofing, no CAPTCHA tricks. A Referer header is fine only for a page the session actually loaded. If a source blocks us, skip it and fall back; say so in notes.
+- **What answers an honest client:** SEBI (offer documents) and company websites (IR pages). NSE (www + nsearchives) times out and BSE's API returns 403, from home and from Render. NSE is skipped by default (`REDHERRING_TRY_NSE=1` to try); its earlier data is used only from cache / the bundled snapshot (`data/seed/`).
+- **Source chain:** prospectus = SEBI → user PDF. Transcripts, results, presentations, monitoring/deviation reports = company website → NSE cache/snapshot. Shareholding, pledges, bulk deals = NSE cache/snapshot only (website SHP PDFs listed, not parsed). Website = from the offer document's cover (name match, else first non-intermediary address before the lead-managers block); crawl only that domain + subdomains, 25 pages max. Documents and citations record their source; duplicates removed (URL / type+filename / transcript quarter).
+- Renamed companies: `lookup.FORMER_NAMES` (Eternal → Zomato) for SEBI search.
+- Long first-time work runs as a background job (`jobs.py`): tools return status "processing" with progress after ~40 s; ask again.
+- Optional persistent store for parsed results: Supabase Storage via `REDHERRING_STORE_URL` / `REDHERRING_STORE_KEY` / `REDHERRING_STORE_BUCKET`.
+- OCR (Tesseract) only for pages with no text layer, max `REDHERRING_OCR_MAX_PAGES` (20) per document. `REDHERRING_OCR=0` disables.
+- Tests run offline (`REDHERRING_OFFLINE=1` set in conftest).
+
+## Rules added in v2
+- **No identifiable promoter** (cover says "does not have an identifiable promoter", or shareholding shows 0% promoters): skip every promoter check (prospectus promoter drop, say-vs-do selling/pledging) with a plain reason; insiders verdict = "Not applicable". A selling-shareholders table with no promoter category is investors, never promoters; report them as "existing investors" under the offer for sale.
+- **Upper-bound severity rule:** a figure the tool itself calls an estimate/upper bound is never HIGH. Related parties: use the table's stated total when present; otherwise sum transaction rows (MEDIUM max); period-end balances are separate and never count.
+- **No-advice wording:** never buy/sell/hold/avoid/invest in/price target/position size, including idioms ("may no longer hold"). `verdicts.ADVICE_WORDS` is tested against all generated text. Say what the filings show, how much weight to give management, and what to check next.
+- **Verdicts** (`analysis/verdicts.py`, docs/methodology.md): guidance Reliable/Mixed/Unreliable/Not enough history (≥75% met & gap ≤10% / <50% met or gap ≥25% over 2+ misses / else; <4 checkable); IPO money As promised/Partly/Mostly changed by share moved (<5% / <25% / ≥25%); insiders by worst say-vs-do severity; prospectus by risk score (<25 / <50 / ≥50). Write for a smart 20-year-old: explain jargon in ~5 words.
 
 ## Working with Aman
 Aman is a 2nd-year IIT Delhi student interested in AI/ML and finance. He makes the product decisions. Explain non-obvious choices briefly, ask before big architectural changes, and follow PLAN.md for what to build next.

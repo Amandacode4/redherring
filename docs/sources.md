@@ -8,11 +8,11 @@ The hidden `/diagnostics` endpoint on the server runs the same probes from where
 
 | Source | From a home connection | From Render | Used for |
 |---|---|---|---|
-| SEBI public-issue filings (`sebi.gov.in`) | ✅ | ✅ (prospectus fetches work there) | DRHP / RHP / prospectus PDFs |
-| Company websites (investor-relations pages) | ✅ Swiggy, Ola Electric, Hyundai, LIC… | expected ✅ (ordinary websites) | Transcripts, results, investor presentations, shareholding patterns, monitoring agency reports |
-| `bseindia.com` home page | ✅ | – | nothing useful by itself |
-| BSE API (`api.bseindia.com`: announcements, company profile, search) | ❌ 403 "Access Denied" | ❌ | not used |
-| NSE (`nseindia.com`, `nsearchives.nseindia.com`) | ❌ times out | ❌ (403 to cloud IPs) | not contacted live; bundled snapshot / earlier cache only |
+| SEBI public-issue filings (`sebi.gov.in`) | ✅ | ✅ | DRHP / RHP / prospectus PDFs |
+| Company websites (investor-relations pages) | ✅ Swiggy, Ola Electric, Hyundai, Paytm, LIC… | ✅ (Ola, Hyundai probed) | Transcripts, results, investor presentations, shareholding patterns, monitoring agency reports |
+| `bseindia.com` home page | ✅ | ✅ | nothing useful by itself |
+| BSE API (`api.bseindia.com`: announcements, company profile, search) | ❌ 403 "Access Denied" | ❌ 403 "Access Denied" | not used |
+| NSE (`nseindia.com`, `nsearchives.nseindia.com`) | ❌ times out | ❌ times out | not contacted live; bundled snapshot / earlier cache only |
 
 Until November 2026 RedHerring sent a browser User-Agent and could read NSE from a home connection. Since switching to the honest one, NSE no longer answers from anywhere. NSE's earlier data (announcements, shareholding history, bulk deals) is still used where it's in the local cache or the bundled snapshot for the four demo companies. `REDHERRING_TRY_NSE=1` re-enables live NSE requests (still with the honest UA).
 

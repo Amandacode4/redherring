@@ -86,6 +86,18 @@ A second review of the Ola report card. Each fix checked on all 4 demo companies
 - [x] Segment guidance (Ola BESS ₹100 cr / 6–8K units) scoped from the analyst's question.
 - [x] Status 'partial' only when output is missing; snapshot use is 'ok' with a dated note on the card.
 
+## v2: any company, readable report (Nov 29)
+- [x] Honest User-Agent; `/diagnostics` probes sources from the host; docs/sources.md (SEBI + company websites work from Render; NSE/BSE APIs don't)
+- [x] Company websites as a source (IR crawl on the official domain), merged and de-duplicated; source on every citation
+- [x] Big prospectuses: Swiggy (541 pages) 93 s → 9 s locally (TOC regex), OCR capped, peak RSS ~240 MB locally
+- [x] Background jobs: "processing" + progress for first-time analyses
+- [x] Optional persistent store for parsed results (Supabase Storage; needs Aman's project + env vars)
+- [x] No-promoter companies; related-party transactions vs balances; lenders skip leverage check; renamed companies; SEBI relative links
+- [x] Coverage run on 12 unseen companies (docs/coverage.md)
+- [x] Four plain-language verdicts, what this means, what to check next, plain findings, short object names; card redesigned
+- [x] docs/methodology.md, README, CLAUDE.md
+- [ ] Parse shareholding-pattern PDFs from company websites (insider verdict for non-demo companies)
+
 ## After the hackathon
 Roadmap, in order:
 1. **Quarterly results, beyond revenue.** Done Nov 29 for consolidated revenue, and margins/deliveries/orders via investor-presentation tables. Next: capex from half-yearly cash-flow statements, rotated-page OCR (ideaForge's consolidated statements), and the garbled ideaForge Nov 2026 results.

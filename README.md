@@ -2,13 +2,26 @@
 
 [![tests](https://github.com/Amandacode4/redherring/actions/workflows/tests.yml/badge.svg)](https://github.com/Amandacode4/redherring/actions/workflows/tests.yml)
 
-**RedHerring shows you what an Indian company's IPO prospectus hid, what management promised since, and whether insiders' actions match their words, with a source for every claim.**
+**RedHerring reads an Indian company's IPO prospectus and every earnings call since, then tells you in plain English what the prospectus hid, whether management's forecasts can be trusted, where the IPO money went, and whether insiders' actions match their words, with a source for every claim.** It works for any NSE- or BSE-listed company that filed its offer document with SEBI.
 
-It's an [MCP](https://modelcontextprotocol.io) server for Claude. Ask *"Give me a report card on Ola Electric"* or *"What did DOMS management promise, and did they deliver?"* and it answers from the filings themselves (SEBI offer documents, earnings-call transcripts, shareholding, pledge and fund-utilisation reports), quoting the page or call each claim comes from.
+It's an [MCP](https://modelcontextprotocol.io) server for Claude. Ask *"Give me a report card on Swiggy"* or *"Did Ola Electric's management keep its promises?"*. It answers from the filings themselves: SEBI offer documents, and the earnings-call transcripts, results, investor presentations and fund-utilisation reports the company publishes. It quotes the page or call each claim comes from.
 
-It is an **accountability tool, not a stock-picking tool.** It points you at pages worth questioning. Its risk score does not predict returns, and the [backtest](#backtest) below shows it.
+It is an **accountability tool, not a stock-picking tool.** It says what the filings show and how much weight to give management's word. It never says buy, sell or hold. Its risk score does not predict returns, and the [backtest](#backtest) below shows it.
 
-![Report card MCP App (local preview of the same HTML Claude renders)](docs/report-card.png)
+![Report card: four plain-language verdicts, what this means, what to check next](docs/report-card.png)
+
+## The four verdicts
+
+Every report card opens with four answers on fixed scales, each with a one-line reason. The rules are in [docs/methodology.md](docs/methodology.md), in code and in tests:
+
+| Question | Scale | Based on |
+|---|---|---|
+| Can you trust management's guidance? | Reliable · Mixed · Unreliable · Not enough history | Targets met vs missed on later results, **and how far the misses fell short** (the "guidance gap", e.g. "their volume targets came in ~47% below what they said") |
+| Did the IPO money go where they said? | As promised · Partly changed · Mostly changed · Not applicable | Share of the IPO money moved away from the prospectus's stated uses, per the latest monitoring agency report |
+| Are insiders' actions consistent with their words? | Consistent · Some concerns · Major concerns · Not applicable | Promoter selling or pledging near confident earnings-call statements, with the company's stated reason quoted |
+| How risky did the IPO prospectus look? | Low · Moderate · High | Eight checks on the offer document, top two reasons in plain words |
+
+Then: **What this means** (3–5 plain bullets) and **What to check next** (e.g. "Ask: why was the battery cell plant money moved?", "Check the next monitoring agency report, due around Feb 2027"). The scores, findings, timelines and citations are one click below.
 
 ## What it does
 
@@ -36,9 +49,17 @@ It is an **accountability tool, not a stock-picking tool.** It points you at pag
 
 Thresholds are in [`analysis/red_flags.py`](src/redherring/analysis/red_flags.py), written down so you can argue with them.
 
-## Example: Ola Electric's cell-plant money
+## Example: Ola Electric (top of the report card)
 
-Ola Electric's IPO prospectus (Aug 2024) set aside **₹1,227.6 crore** to expand its cell plant. Two years later the money trail shows that object cut to **nil**. RedHerring reads the monitoring agency report for the quarter ended Sep 30, 2026 and names where the money went: **₹850.6 cr** to "organic growth initiatives", **₹300 cr** to a debt-repayment object added after the IPO, and **₹77 cr** to general corporate purposes. R&D was also cut by ₹670 cr (₹100 cr to organic growth, ₹570 cr to debt repayment). The report cites the approval: *"As per the AGM notice held on 22nd August 2025 and postal ballot (remote e-voting) on April 22, 2026"* (pp. 5–6). The change went through the approvals the report names; whether it matters is the reader's call. RedHerring's job is to put that page in front of you, with the numbers reconciled in code.
+> **Can you trust management's guidance? — Unreliable.** Met 7 of 11 targets they set; the 4 misses fell short by 28% on average. Treat their forecasts as optimistic.
+>
+> **Did the IPO money go where they said? — Mostly changed.** ₹1,898 cr (36% of the IPO money) was moved to different uses, including the entire ₹1,228 cr battery cell plant (OCT) budget. Shareholders approved the change.
+>
+> **Are insiders' actions consistent with their words? — Some concerns.** Promoter Bhavish Aggarwal sold about 2.2% of the company in the quarter to Dec 2025, saying it was "to fully repay a promoter level loan amounting to INR 260 crore". Management sounded confident on an earnings call 44 days after that quarter ended.
+>
+> **How risky did the IPO prospectus look? — Moderate.** The promoter's stake fell from 45.1% to 36.8% through the IPO; its top 10 suppliers account for 60% of the business.
+
+Where the cell-plant money went, from the monitoring agency report (quarter ended Sep 30, 2026, pp. 5–6): ₹850.6 cr to "organic growth initiatives", ₹300 cr to a debt-repayment object added after the IPO, ₹77 cr to general corporate purposes. The report cites the approval: *"As per the AGM notice held on 22nd August 2025 and postal ballot (remote e-voting) on April 22, 2026"*.
 
 ## Example: what it finds on the demo companies
 
@@ -79,7 +100,9 @@ A public instance runs at **`https://redherring.onrender.com/mcp`** (Render free
 
 Notes on hosting:
 - Free instances sleep when idle, so the first call after a while takes ~30–60 s to wake.
-- **NSE blocks cloud IPs** (Render gets HTTP 403). SEBI works. So a hosted server can't fetch transcripts, shareholding, pledges or utilisation reports live. For the four demo companies it falls back to a **bundled snapshot** (`data/seed/`, 3 MB of parsed JSON, built by `scripts/build_seed.py`), and every response that uses it says so: "Live fetch failed (…); using bundled snapshot from <date>". Other companies get prospectus analysis from SEBI, and the concall tools return notes explaining what's unavailable. Run locally (Claude Desktop) for live NSE data on any company.
+- **Any company, from the cloud.** RedHerring identifies itself honestly and never gets around bot protection. From the cloud, two sources answer: SEBI, for offer documents, and the **company's own website**, for transcripts, results, investor presentations and monitoring agency reports. Listed companies must publish these under SEBI's LODR rules. NSE and BSE's APIs don't answer an honest client, from the cloud or from home (see [docs/sources.md](docs/sources.md)). Their past data for the four demo companies is in a bundled snapshot, and responses that use it say so with its date.
+- **First-time analysis takes a minute or two** (download and read a 500-page prospectus, crawl the company's investor pages). If it isn't done within ~40 s, the tool replies "processing", with what's finished so far; ask again for the result. Later calls are fast. Parsed results survive restarts only if a persistent store is configured (`REDHERRING_STORE_URL` / `REDHERRING_STORE_KEY`, Supabase Storage).
+- **Coverage**: results on 12 well-known companies outside the demo set are in [docs/coverage.md](docs/coverage.md).
 
 To run the HTTP server yourself:
 ```bash
@@ -90,10 +113,12 @@ The `Dockerfile` (Python 3.12, uv, Tesseract for scanned filings) was built and 
 ## How it works
 
 ```
-SEBI public-issue search ──► DRHP / RHP / prospectus PDF ──► sections ──► tables ──► 8 checks
-NSE announcements ─────────► concall transcripts ──────────► speaker turns ──► promises, tone
-NSE shareholding + filings ► promoter stake, pledges (+ their stated purpose) ─► say vs do
-NSE monitoring agency reports + Reg 32 statements ► object-wise use by quarter ► money trail
+SEBI public-issue search ─────► DRHP / RHP / prospectus PDF ──► sections ──► tables ──► 8 checks
+Company website (IR pages) ──┐
+NSE (cache/snapshot) ────────┴► transcripts, results, presentations ──► promises, tone
+                                monitoring agency / Reg 32 reports ──► money trail
+NSE shareholding / deals (cache/snapshot) + company statements ──────► say vs do
+All of it ──► four verdicts (published rules) ──► what this means · what to check next
 ```
 
 Design rules (from [CLAUDE.md](CLAUDE.md)):
@@ -129,14 +154,15 @@ Spearman rank correlation between risk score and excess return: **ρ = −0.17**
 
 ## Known limitations
 
-- **Bot-blocking and missing sources.** NSE blocks cloud servers entirely (the hosted instance relies on a bundled snapshot for the demo companies; see "Remote" above). NSE's quote, insider-trading and pledge APIs and BSE's API block scripts or return nothing, so RedHerring uses what does work: SEBI filings, NSE announcements, shareholding history, bhavcopy prices. Some companies (e.g. Hyundai, 6 of 9 quarters) file only a cover letter on NSE with the transcript on their own website; those quarters are named in the notes and not analysed. A cloud deployment may be blocked more often than a home connection, and every response says which source failed.
+- **Sources.** NSE and BSE's APIs don't answer an honestly identified client. RedHerring won't disguise itself, so promoter shareholding history, pledges and bulk deals are only available for the four demo companies (bundled snapshot). For other companies the insider verdict usually says "Not enough data". Some company websites block automated readers (e.g. nykaa.com returns 403) or build their investor pages with JavaScript; then no transcripts are found, and the response says so.
 - **Data freshness.** Filings are cached (announcements and shareholding for a day, offer documents permanently). Utilisation is only as recent as the latest monitoring agency report or Reg 32 statement, which are filed about 45 days after each quarter, and every money-trail answer shows its "as of" date.
 - **Tone is keyword-based.** The cautious-language index weights explicit hedges ("difficult to predict", "visibility is limited", "subject to") over problem words, and ignores problems described as resolved ("challenges are now behind us"). It can still misread context, so read the example sentences before drawing conclusions.
 - **Promise deadlines are sometimes inferred.** When management gives no time frame, RedHerring assumes about four quarters and marks the promise `deadline_inferred`. Promise extraction is pattern-based: it catches quantified guidance and misses vague promises.
 - **Kept/missed: what settles a promise.** Company-level revenue and revenue growth: official consolidated results (growth computed in code; each figure cross-checked across filings). Deliveries, orders and gross / EBITDA / PAT margin: the key-metrics tables in the company's investor presentations, read by column position and cross-checked across every presentation that repeats them. Everything else: numbers management stated on later calls, matched by unit, kind, scope, period and size. A full-year target needs a full-year number. Capex, plant capacity and market share are rarely in tables, so those promises often stay `unverified`; each says which sources were checked. Scanned filings are read with OCR (Tesseract); a page OCR can't read is skipped, never guessed.
 - **A promoter stake fall can be dilution, not selling.** say_vs_do says so whenever a share allotment happened in the same quarter. A pledge is borrowing against shares, not a sale, and the filing's stated purpose is quoted.
 - **Parsing is heuristic.** Offer documents follow SEBI's ICDR layout, but tables vary. When a value can't be read reliably, the check is skipped with a reason, never guessed. Regression tests pin values hand-checked on the demo filings.
-- **Related-party size is an upper bound**: it sums every row of the summary table, including period-end balances.
+- **Related parties.** RedHerring uses the summary table's own "total related party transactions" when the table states one. Otherwise it adds up the transaction rows, which is an estimate and is never rated high severity. Period-end balances are kept separate and never count toward severity.
+- **Companies without a promoter** (Swiggy, Zomato/Eternal, Paytm…): promoter checks are marked "Not applicable" with the reason. Investors selling in the IPO are reported under the offer for sale.
 
 ## Development
 
@@ -148,9 +174,9 @@ uv run python -m redherring.backtest 45
 uv run python scripts/backtest_chart.py
 ```
 
-Layout: `sources/` (SEBI, NSE, cache, transcripts), `parsing/` (PDF, sections, tables, financials, offer, transcripts, deviation statements, monitoring agency reports), `analysis/` (red flags, promises, tone, say-vs-do, scoring), `ui/` (MCP App card), `server.py` (tools).
+Layout: `sources/` (SEBI, NSE, company websites, cache, transcripts), `parsing/` (PDF, sections, tables, financials, offer, transcripts, deviation statements, monitoring agency reports), `analysis/` (red flags, promises, tone, say-vs-do, scoring), `ui/` (MCP App card), `server.py` (tools).
 
-More: [fact-check of every headline claim](docs/fact-check.md) · [testing in Claude Desktop](docs/testing-in-claude.md) · [demo script](docs/demo-script.md) · [build plan](PLAN.md).
+More: [methodology](docs/methodology.md) · [sources](docs/sources.md) · [coverage](docs/coverage.md) · [fact-check of every headline claim](docs/fact-check.md) · [testing in Claude Desktop](docs/testing-in-claude.md) · [demo script](docs/demo-script.md) · [build plan](PLAN.md).
 
 ---
 
