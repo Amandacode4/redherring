@@ -61,3 +61,29 @@ def test_doms():
     assert d.financials.items["cfo"].values["FY2023"] == pytest.approx(173.263)
     assert d.offer.ofs_cr == pytest.approx(850.0)
     assert (d.promoter.pre_pct, d.promoter.post_pct) == (100.0, 74.96)
+
+
+# --- companies outside the demo set (docs/coverage.md) --------------------------------
+
+
+def test_swiggy_no_promoter_and_stated_rpt_total():
+    d = _parsed("swiggy")
+    assert d.no_promoter and d.promoter is None
+    assert (d.selling_investors.pre_pct, d.selling_investors.post_pct) == (63.55, 52.97)
+    assert d.rpt.basis == "stated total" and d.rpt.transactions_cr == pytest.approx(241.115)
+    assert d.website == "www.swiggy.com"
+    assert [round(i.amount_cr, 1) for i in d.objects.items][:3] == [164.8, 755.4, 423.3]
+    ids = {r.flag.id for r in run_checks(d) if r.flag}
+    assert "promoter_drop" not in ids and "rpt_vs_revenue" not in ids
+
+
+def test_zomato_no_promoter():
+    d = _parsed("eternal")
+    assert d.no_promoter and d.promoter is None
+
+
+def test_lender_skips_leverage_check():
+    d = _parsed("bajaj-housing-finance")
+    assert d.is_lender
+    debt = next(r for r in run_checks(d) if r.check_id == "debt_vs_proceeds")
+    assert debt.flag is None and "lender" in debt.skipped

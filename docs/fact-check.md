@@ -58,6 +58,15 @@ Rules are in `analysis/say_vs_do.py::severity_for`; the promoter-group share cou
 | 33 | Ola pledges Sep 2025 and Oct 2026: **explained by filing** (LOW) | Each filing states a purpose, quoted in full (row 11, row 12). LOW means "a purpose is stated"; it is not a judgement that the purpose is harmless. | ✅ |
 | 34 | DOMS: FILA (foreign promoter) sales | Dec 2024 quarter: 45,490,726 → 42,717,319 promoter shares (4.57 pp) = NSE bulk deals 19 Dec 2024 (1,386,704 at ₹2,879.12 + 1,386,703 at ₹2,879.47). FILA press release filed by DOMS 18 Dec 2024: "The Placement is aimed at increasing the Company's free float, help enhancing its shares' liquidity…" (a general aim → stays **HIGH**). Jun 2026 quarter: 42,717,319 → 38,469,135 (7.00 pp) = bulk deals 17 Jun 2026 (2,340,184 at ₹2,200.55 + 1,908,000 at ₹2,200.07); FILA press release 18 Jun 2026: "The net proceeds of the Placement will primarily be allocated to further optimize its capital structure, deleverage…" (specific → **MEDIUM**). | ✅ |
 
+## v2 verdicts and unseen companies (added 2026-11-29)
+
+| # | Claim | Source and exact figure | Result |
+|---|---|---|---|
+| 35 | Ola guidance "Unreliable: met 7 of 11; misses fell short by 28% on average; volume targets ~47% below" | Misses (rows 25–27, 15a): gross margin 28% → 25.8% (7.9% short); FY26 vehicles 325,000 → 173,794 (46.5%); H2 FY26 100,000 → 52,936 (47.1%); Q1 FY27 revenue ₹500 cr → ₹455 cr (9.0%). Mean 27.6% → "28%"; volume mean (46.5 + 47.1) / 2 = 46.8% → "about 47%". Rule: misses averaging ≥25% over 2+ misses = Unreliable. | ✅ |
+| 36 | Swiggy has no promoter; promoter checks not applicable | Prospectus (Nov 2024) cover p.1: "OUR COMPANY DOES NOT HAVE AN IDENTIFIABLE PROMOTER". The table on p.23 is "Aggregate pre-Offer and post-Offer shareholding of the Selling Shareholders" (Accel, Elevation, Coatue…): 63.55% → 52.97%, now reported as existing investors selling, not promoters. | ❌ fixed (was "promoter stake falls 63.55% → 52.97%") |
+| 37 | Swiggy related-party transactions ₹241 cr (2% of revenue), no flag | Prospectus p.26: "Total related party transactions (A) … 2,411.15" (₹ million, Fiscal 2024); "Revenue from operations (B) 112,473.90"; "Total related party transactions to revenue from operations 2.14". | ❌ fixed (was ₹11,730 cr, 104%, HIGH: the sum included the revenue row and rows below the total) |
+| 38 | Swiggy IPO money "As promised": ₹4,135 cr spent of the planned uses as of Sep 30, 2026 | Monitoring agency report (quarter ended Sep 30, 2026, swiggy.com), p.8: rows 164.8 / 755.4 / 423.3 / 703.4 / 1,115.3 / 1,196.782 (revised = planned for every object), used 164.8 + 669.436 + 209.586 + 693.759 + 1,115.3 + 1,142.055 = 3,994.9, plus a seventh row of 140.018 (fully used) = 4,135.0. | ❌ fixed (was "Mostly changed 33%": object 2 and its sub-items (a)/(b) were both counted) |
+
 ## IPO money claims
 
 | # | Claim | Source and exact figure | Result |
@@ -81,7 +90,7 @@ Rules are in `analysis/say_vs_do.py::severity_for`; the promoter-group share cou
 
 | Company | Risk score | Credibility | Promises (kept / missed / pending / unverified) | Money trail as of |
 |---|---|---|---|---|
-| Ola Electric | 36 | 63.6 (7 of 11) | 7 / 4 / 1 / 5 | Sep 30, 2026 (97% used) |
+| Ola Electric | 36 | 63.6 (7 of 11) · verdict Unreliable | 7 / 4 / 1 / 5 | Sep 30, 2026 (97% used) |
 | Hyundai | 75 | not scored (0 resolved) | 0 / 0 / 3 / 1 | n/a (100% offer for sale) |
 | ideaForge | 49 | not scored (1 resolved) | 1 / 0 / 0 / 1 | Jun 30, 2025 (100% used) |
 | DOMS | 61 | 100 (6 of 6) | 6 / 0 / 5 / 15 | Jun 30, 2026 (100% used) |
