@@ -197,3 +197,23 @@ def test_seed_snapshot_used_when_source_blocked(tmp_path, monkeypatch):
     live = c.fetch("Acme", "nse_announcements", "a.json", lambda: b"[1]",
                    max_age=dt.timedelta(days=1))  # fmt: skip
     assert live.origin == Origin.NETWORK  # a reachable source wins over the snapshot
+
+
+def test_blocked_host_fails_fast_after_first_refusal(monkeypatch):
+    import httpx
+
+    from redherring.sources import http
+
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.host)
+        return httpx.Response(403)
+
+    monkeypatch.setattr(http, "MIN_INTERVAL_S", 0)
+    monkeypatch.setattr(http, "_down_until", {})
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    for _ in range(3):
+        with pytest.raises(http.SourceUnavailable):
+            http.request(client, "GET", "https://blocked.example/x")
+    assert calls == ["blocked.example"]  # later calls never hit the network

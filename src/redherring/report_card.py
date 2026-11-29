@@ -109,6 +109,12 @@ def company_report_card(query: str, cache: Cache | None = None) -> ReportCard:
             )
 
     as_of = data_as_of(scan.company, scan.document, tone, money, cache)
+    # Say when any part came from the bundled snapshot or a stale cache (live fetch failed).
+    fallbacks = sorted({n for x in (scan, card, tone, svd, money) for n in x.notes
+                        if "Live fetch failed" in n or "bundled snapshot" in n})  # fmt: skip
+    if fallbacks:
+        notes.insert(0, fallbacks[0] + (f" ({len(fallbacks) - 1} more source(s) likewise.)"
+                                        if len(fallbacks) > 1 else ""))  # fmt: skip
     order = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
     findings.sort(key=lambda f: order[f.severity])
     notes += [f"Risk score: {RISK_FORMULA}", f"Credibility score: {CREDIBILITY_FORMULA}"]

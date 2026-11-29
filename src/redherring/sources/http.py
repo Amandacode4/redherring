@@ -6,6 +6,7 @@ callers get `SourceUnavailable` and must fall back to cached or user-supplied fi
 
 from __future__ import annotations
 
+import os
 import time
 from urllib.parse import urlparse
 
@@ -20,6 +21,11 @@ RETRIES = 2
 TIMEOUT_S = 30.0
 
 _last_hit: dict[str, float] = {}
+# Circuit breaker: once a host refuses us (403, bot page, repeated network errors), later
+# requests to it fail fast for a while, so callers fall back to cache at once instead of
+# re-trying a blocked host for every tool in a report card (NSE blocks cloud IPs).
+BREAKER_S = float(os.environ.get("REDHERRING_BREAKER_S", "600"))
+_down_until: dict[str, float] = {}
 
 # Text that block pages contain even when they return HTTP 200.
 _BLOCK_MARKERS = ("Unauthorized Request Blocked", "Access Denied", "Request Rejected")
@@ -43,8 +49,16 @@ def new_client(**kwargs) -> httpx.Client:
     return httpx.Client(headers=headers, timeout=TIMEOUT_S, follow_redirects=True, **kwargs)
 
 
+def _trip(url: str, err: SourceUnavailable) -> SourceUnavailable:
+    _down_until[urlparse(url).netloc] = time.monotonic() + BREAKER_S
+    return err
+
+
 def request(client: httpx.Client, method: str, url: str, **kwargs) -> httpx.Response:
     """Rate-limited request with retries on network errors, 429 and 5xx."""
+    host = urlparse(url).netloc
+    if _down_until.get(host, 0.0) > time.monotonic():
+        raise SourceUnavailable(f"{host} refused an earlier request in the last few minutes")
     last_err: Exception | None = None
     for attempt in range(RETRIES + 1):
         _throttle(url)
@@ -55,13 +69,16 @@ def request(client: httpx.Client, method: str, url: str, **kwargs) -> httpx.Resp
         else:
             if resp.status_code == 429 or resp.status_code >= 500:
                 last_err = SourceUnavailable(f"{url} returned HTTP {resp.status_code}")
+            elif resp.status_code in (401, 403):
+                raise _trip(url, SourceUnavailable(f"{url} returned HTTP {resp.status_code}"))
             elif resp.status_code >= 400:
                 raise SourceUnavailable(f"{url} returned HTTP {resp.status_code}")
             elif resp.headers.get("content-type", "").startswith("text/html") and any(
                 m in resp.text[:5000] for m in _BLOCK_MARKERS
             ):
-                raise SourceUnavailable(f"{url} served a bot-protection page")
+                raise _trip(url, SourceUnavailable(f"{url} served a bot-protection page"))
             else:
+                _down_until.pop(host, None)
                 return resp
         time.sleep(2**attempt)
-    raise SourceUnavailable(f"{url} failed after {RETRIES + 1} attempts: {last_err}")
+    raise _trip(url, SourceUnavailable(f"{url} failed after {RETRIES + 1} attempts: {last_err}"))
